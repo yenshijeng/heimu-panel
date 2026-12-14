@@ -1,13 +1,13 @@
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.2.0';
+var C = window.HMCore, UIVER = '2.3.0';
 var KS = LTStore.create('heimu');
 var EMB = window.parent !== window;
 var DEBUG = /[?&]debug=1/.test(location.search);
 var early = []; function earlyMsg(e) { early.push(e); } window.addEventListener('message', earlyMsg);
 
-var S = null, story = [], tab = 'village', busy = false, toastT = 0, modal = null, storeErr = '', draft = '', scrollStory = true, lastRep = null, buyN = 1, talkWho = 'lilith', nameIn = '', clsIn = 'warrior';
+var S = null, story = [], tab = 'map', busy = false, toastT = 0, modal = null, storeErr = '', draft = '', scrollStory = true, lastRep = null, buyN = 1, talkWho = 'lilith', nameIn = '', clsIn = 'warrior';
 var app = document.getElementById('app');
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function J(k) { var v = KS.get(k); if (!v) return null; try { return JSON.parse(v); } catch (e) { return null; } }
@@ -82,7 +82,7 @@ function finishWith(r) { /* 出獵回村、巡視決定：結果已入帳，交�
   if (r.err) { toast(r.err); return; }
   var pre = S.pending.slice(0, -1); S.pending = [];
   sendToAI(r.text + '\n' + C.stateBlock(S, { result: r.result, digest: pre }), r.text);
-  storyPush({ k: 'res', t: r.result.split('過程：')[0] }); save(); render(); arm();
+  storyPush({ k: 'res', t: r.result.split('過程：')[0] }); if (window.innerWidth >= 760) tab = 'map'; save(); render(); arm();
 }
 function bar(v, max, cls) { return '<span class="bar ' + cls + '"><i style="width:' + Math.max(0, Math.min(100, Math.round(v / max * 100))) + '%"></i></span>'; }
 function pageHunt() {
@@ -105,7 +105,7 @@ function pageCard() {
 }
 function endDay() {
   if (busy) { toast('AI 還在回覆，等一下'); return; }
-  function go() { closeModal(); pushUndo(); var wasTut = S.tut >= 0; if (wasTut) S.tut = -1; var rep = C.endDay(S); if (wasTut) storyPush({ k: 'sys', t: '教學結束。魔獸第 7 天第一次來襲，晨報會提前預告；升格條件列在「村莊」頁。' }); lastRep = rep; sendToAI(C.dayEndMessage(S, rep), '【日結】第 ' + rep.day + ' 天結束'); storyPush({ k: 'res', t: rep.lines.concat(rep.morning).join('\n') }); tab = window.innerWidth < 760 ? 'story' : 'village'; save(); render(); arm(); }
+  function go() { closeModal(); pushUndo(); var wasTut = S.tut >= 0; if (wasTut) S.tut = -1; var rep = C.endDay(S); if (wasTut) storyPush({ k: 'sys', t: '教學結束。魔獸第 7 天第一次來襲，晨報會提前預告；升格條件列在「村莊」頁。' }); lastRep = rep; sendToAI(C.dayEndMessage(S, rep), '【日結】第 ' + rep.day + ' 天結束'); storyPush({ k: 'res', t: rep.lines.concat(rep.morning).join('\n') }); tab = window.innerWidth < 760 ? 'story' : 'map'; mapSel = ''; save(); render(); arm(); }
   var warn = [];
   if (S.ap > 0) warn.push('還有 ' + S.ap + ' 個行動點沒用');
   if (C.idle(S) > 0) warn.push('有 ' + C.idle(S) + ' 人沒派工');
@@ -127,11 +127,11 @@ function viewNew() {
     '<div class="cls">' + Object.keys(C.CLASSES).map(function (k) { var c = C.CLASSES[k]; return '<button data-a="cls" data-k="' + k + '" class="' + (clsIn === k ? 'sel' : '') + '"><b>' + c.n + '</b><small>' + c.d + '</small></button>'; }).join('') + '</div>' +
     btn('start', '開始第一天', false, 'pri') + '</div>';
 }
-var TUT = ['【教學 1/5】先看「派工」頁：人手不夠分，這是每天最重要的決定。派工不花行動點。',
-  '【教學 2/5】到「建造」頁開工蓋一座房屋。住房滿了就不會有新的人來。',
-  '【教學 3/5】回「村莊」頁，選一位領班「找他談談」（花 1 行動點）。只有在場的人會開口。',
-  '【教學 4/5】按「親自出獵・邊緣」。敵人會預告下一步：獵物會逃，要在回合內打倒；看到「蓄力」就防禦。',
-  '【教學 5/5】剩下的行動點可以巡視村子或到「建造」頁監工。都做完就按「結束這一天」。'];
+var TUT = ['【教學 1/5】點地圖上的農田、伐木場或採石場，看看人手：人不夠分，這是每天最重要的決定。派工不花行動點。',
+  '【教學 2/5】點地圖上寫著「＋ 房屋」的空地，開工蓋一座房屋。住房滿了就不會有新的人來。',
+  '【教學 3/5】點地圖上的任何一個人，「找他談談」（花 1 行動點）。只有在場的人會開口。',
+  '【教學 4/5】點地圖右邊的「森林邊緣」親自出獵。敵人會預告下一步：獵物會逃，要在回合內打倒；看到「蓄力」就防禦。',
+  '【教學 5/5】剩下的行動點可以巡視村子，或點施工中的工地親自監工。都做完就按「結束這一天」。'];
 function tutBar() { return S.tut >= 0 && TUT[S.tut] ? '<div class="tut"><span>' + TUT[S.tut] + '</span><button data-a="tutskip">跳過教學</button></div>' : ''; }
 function topBar() {
   var r = S.res, fc = C.raidForecast(S), ap = ''; for (var i = 0; i < C.CFG.ap; i++) ap += i < S.ap ? '●' : '○';
@@ -196,16 +196,103 @@ function pageMore() {
   return '<div class="card"><h3>帳本紀錄</h3><div class="log">' + S.log.slice().reverse().map(esc).join('<br>') + '</div></div>' +
     '<div class="card"><h3>存檔</h3><div class="row">' + btn('undo', '復原上一步') + btn('export', '匯出存檔') + btn('import', '匯入存檔') + btn('newgame', '重新開始', false, 'warnb') + '</div><p class="muted">領主帳本 ' + UIVER + '・規則 ' + C.VER + '・存檔：' + KS.mode + '</p></div>';
 }
+
+/* ================= 村莊地圖 ================= */
+var MP = window.HMMap, mapSel = '', EDIT = /[?&]edit=1/.test(location.search), editXY = '';
+var UPOF = { chief: 'chief2', hut: 'hut2', well: 'well2', egate: 'fence2' };
+function qPos(x, qi) { /* 施工中的工程在地圖上的位置 */
+  var k = x.k, rev = { chief2: 'chief', hut2: 'hut', well2: 'well', fence2: 'egate' };
+  if (rev[k]) return { key: 'f:' + rev[k], a: MP.fixed[rev[k]] };
+  if (MP.unique[k]) return { key: 'u:' + k, a: MP.unique[k] };
+  var L = MP.lots[k]; if (!L) return null;
+  var nth = 0; for (var i = 0; i < qi; i++) if (S.q[i].k === k) nth++;
+  var idx = (S.b[k] || 0) + nth, at = L.at[Math.min(idx, L.at.length - 1)];
+  return { key: 'l:' + k + ':' + idx, a: { x: at[0], y: at[1], w: L.w } };
+}
+function anchorOf(key) {
+  if (key === 'site') { var q0 = S.q.length ? qPos(S.q[0], 0) : null; return q0 ? { x: q0.a.x, y: q0.a.y, key: q0.key } : { x: MP.fixed.plaza.x, y: MP.fixed.plaza.y, key: 'f:plaza' }; }
+  if (key.indexOf(':') > 0) { var t = key.split(':'), L = MP.lots[t[0]], at = L.at[Number(t[1])]; return { x: at[0], y: at[1], key: 'l:' + key }; }
+  var f = MP.fixed[key]; return { x: f.x, y: f.y, key: 'f:' + key };
+}
+function peopleAt() { var o = {}; C.FOREMEN.forEach(function (f) { var a = anchorOf(MP.place[C.placeOf(S, f.id)] || 'plaza'); (o[a.key] = o[a.key] || { a: a, list: [] }).list.push(f); }); return o; }
+function mEl(key, a, img, label, cls) {
+  return '<button class="mb ' + (cls || '') + (mapSel === key ? ' on' : '') + '" data-a="msel" data-s="' + key + '" style="left:' + a.x + '%;top:' + a.y + '%;width:' + a.w + '%">' +
+    (img ? '<img src="img/' + img + '.webp" alt="" onerror="this.parentNode.classList.add(\'noimg\');this.remove()">' : '') + '<span>' + label + '</span></button>';
+}
+function pageMap() {
+  var h = '<div class="mapwrap"><div class="map" id="map"><img class="mbase" src="img/' + MP.base + '.webp" alt="" onerror="this.remove()">', fc = C.raidForecast(S), k, i;
+  var qAt = {}; S.q.forEach(function (x, qi) { var p = qPos(x, qi); if (p) qAt[p.key] = { x: x, qi: qi, a: p.a }; });
+  for (k in MP.fixed) { var f = MP.fixed[k], up = f.up && S.has[f.up], lab = f.n + (up ? ' Lv2' : '');
+    if (k === 'egate' && fc && fc.known) lab = '⚠ ' + lab; if (k === 'mid' && !S.has.hut2) lab += '（未開放）';
+    h += mEl('f:' + k, f, up ? f.img2 : f.img, lab, (k === 'plaza' ? 'spot' : '') + (qAt['f:' + k] ? ' work' : '')); }
+  for (k in MP.unique) { var u = MP.unique[k], key = 'u:' + k;
+    h += S.has[k] ? mEl(key, u, u.img, C.B[k].n) : qAt[key] ? mEl(key, u, 'b_scaffold', C.B[k].n + '（施工）', 'work') : mEl(key, u, '', '＋ ' + C.B[k].n, 'lot'); }
+  for (k in MP.lots) { var L = MP.lots[k], n = S.b[k] || 0, qn = S.q.filter(function (x) { return x.k === k; }).length;
+    for (i = 0; i < L.at.length; i++) { var a = { x: L.at[i][0], y: L.at[i][1], w: L.w }, key2 = 'l:' + k + ':' + i;
+      if (i < n) h += mEl(key2, a, L.img, C.B[k].n); else if (i < n + qn) h += mEl(key2, a, 'b_scaffold', C.B[k].n + '（施工）', 'work');
+      else if (i === n + qn && i < C.B[k].max) h += mEl(key2, a, '', '＋ ' + C.B[k].n, 'lot'); } }
+  if (S.caravan) h += mEl('f:wgate', { x: MP.fixed.wgate.x + 7, y: MP.fixed.wgate.y + 3, w: 8 }, 'b_caravan', '商隊', 'caravan');
+  var pa = peopleAt(); Object.keys(pa).forEach(function (key3) { var g = pa[key3], n2 = g.list.length;
+    g.list.forEach(function (f2, j) { var away = C.POSTS[S.post[f2.id]].away && !(S.hurt[f2.id] > 0), hurt = S.hurt[f2.id] > 0;
+      h += '<button class="mp' + (mapSel === 'p:' + f2.id ? ' on' : '') + (away ? ' away' : '') + (hurt ? ' hurt' : '') + '" data-a="msel" data-s="p:' + f2.id + '" style="left:' + (g.a.x + (j - (n2 - 1) / 2) * 3.4) + '%;top:' + (g.a.y + 4.5) + '%"><img src="img/p_' + f2.id + '.webp" alt="" onerror="this.remove()"><i>' + f2.n + '</i></button>'; }); });
+  h += '</div></div>';
+  if (EDIT) h += '<div class="muted">座標：' + editXY + '</div>';
+  /* 行動列 */
+  var ap = ''; for (i = 0; i < C.CFG.ap; i++) ap += i < S.ap ? '●' : '○';
+  h += '<div class="mbar"><span class="ap">' + ap + '</span>' + (C.idle(S) > 0 ? '<span class="warn">閒置 ' + C.idle(S) + ' 人</span>' : '<span class="muted">人手排滿</span>') +
+    (fc && fc.known ? '<span class="warn">魔獸' + (fc.in === 0 ? '今晚' : fc.in + ' 天後') + '來襲' + (fc.need ? '（防禦要 ' + fc.need + '）' : '') + '</span>' : '') + (S.caravan ? '<span class="good">商隊在西村口</span>' : '') +
+    btn('auto', '自動派工') + btn('patrol', '巡視村子<small>1 點</small>', busy || S.ap < 1) + (S.tier < 1 && !C.gateMiss(S).length ? btn('promote', '宣布升格', busy, 'pri') : '') + btn('end', '結束這一天', busy, 'pri') + '</div>';
+  h += mapSel ? sheet() : '<div class="card"><p class="muted">點地圖上的建築、空地或人，就能派工、開工、談話。升格條件與晨報在「村務」頁。</p></div>';
+  return h;
+}
+function stepper(job) { var cap = job === 'build' ? C.buildNeed(S) : C.slots(S, job), n = S.assign[job]; return '<div class="job"><span class="jn">人手</span>' + btn('dec', '−', n <= 0, 'step', ' data-j="' + job + '"') + '<b>' + n + '/' + cap + '</b>' + btn('inc', '＋', n >= cap || C.idle(S) <= 0, 'step', ' data-j="' + job + '"') + '<span class="muted">閒置 ' + C.idle(S) + ' 人</span></div>'; }
+function buildCard(k, verb) { var c = C.buildCheck(S, k), d = C.B[k]; return '<p><b>' + (verb || '蓋') + ' ' + d.n + '</b>：' + C.costText(d.cost) + '｜' + d.cost[3] + ' 天｜' + d.eff + (c.ok ? '' : '<br><span class="warn">' + esc(c.err) + '</span>') + '</p><div class="row">' + btn('build', '開工', !c.ok, 'pri', ' data-k="' + k + '"') + '</div>'; }
+function sheet() {
+  var t = mapSel.split(':'), h = '<div class="card sheet">' + btn('mclose', '✕', false, 'x'), key = mapSel, p = C.production(S), i;
+  if (t[0] === 'p') {
+    var f = C.FOREMEN.filter(function (x) { return x.id === t[1]; })[0]; if (!f) return '';
+    var away = C.POSTS[S.post[f.id]].away, hurt = S.hurt[f.id] > 0;
+    h += '<h3>' + f.n + '<small>　' + f.role + '</small></h3><p>現在：' + (hurt ? '<span class="warn">休養中，還要 ' + S.hurt[f.id] + ' 天</span>' : C.POSTS[S.post[f.id]].n + '（' + C.POSTS[S.post[f.id]].eff + '）｜' + C.placeOf(S, f.id)) + '</p>';
+    if (f.posts.length > 1 && !hurt) h += '<div class="job"><span class="jn">改派</span><select data-post="' + f.id + '">' + f.posts.map(function (q) { return '<option value="' + q + '"' + (S.post[f.id] === q ? ' selected' : '') + '>' + C.POSTS[q].n + '：' + C.POSTS[q].eff + '</option>'; }).join('') + '</select></div>';
+    h += '<div class="row">' + btn('talkto', '找' + f.n + '談談<small>1 點</small>', busy || S.ap < 1 || hurt || (away && !hurt), 'pri', ' data-who="' + f.id + '"') + '</div>' + (away && !hurt ? '<p class="muted">出獵中，傍晚才回來；想談就先改派回村裡。</p>' : '');
+    return h + '</div>';
+  }
+  var title = '', body = '', upk = '';
+  if (t[0] === 'f') {
+    var F = MP.fixed[t[1]]; title = F.n; upk = UPOF[t[1]] || '';
+    if (t[1] === 'cabin') body = '<p>你的住處。一天的事都做完，就回來過夜。</p>';
+    else if (t[1] === 'chief') body = '<p>村務與帳冊都在這裡。' + (S.has.chief2 ? '已升為村務廳。' : '') + '</p>';
+    else if (t[1] === 'kitchen') body = '<p>全村每天吃掉糧食 ' + R(p.eat) + '。</p>';
+    else if (t[1] === 'smith' || t[1] === 'leather' || t[1] === 'mill') body = '<p>有人在崗才有加成。</p>';
+    else if (t[1] === 'hut') body = '<p>' + (S.has.hut2 ? '已開放中層出獵。' : '升級後才能進森林中層。') + '</p>';
+    else if (t[1] === 'well') body = '<p>人口容量 ' + C.wellCap(S) + '（目前人口 ' + S.pop + '）。</p>';
+    else if (t[1] === 'sheep') body = stepper('sheep') + '<p class="muted">有人顧才有糧食與毛皮。</p>';
+    else if (t[1] === 'plaza') body = '<p>村子的正中央。</p><div class="row">' + btn('patrol', '巡視村子<small>1 點</small>', busy || S.ap < 1) + '</div>';
+    else if (t[1] === 'egate') { var fc = C.raidForecast(S); body = '<p>防禦 ' + C.defense(S, true) + '（民兵 ' + S.mil + ' 人）。' + (fc && fc.known ? '<span class="warn">魔獸' + (fc.in === 0 ? '今晚' : fc.in + ' 天後') + '來襲' + (fc.str ? '，強度 ' + fc.str + '，防禦要 ' + fc.need : '，強度不明（蓋瞭望塔才看得到）') + '。</span>' : '東邊林子目前安靜。') + '</p>' + (C.raidIndex(S.day) >= 0 ? '<div class="row">' + btn('brace', S.braced ? '已在備戰' : '備戰<small>1 點｜防禦 +' + C.CFG.brace + '</small>', busy || S.braced || S.ap < 1, 'warnb') + '</div>' : ''); }
+    else if (t[1] === 'wgate') { if (S.caravan) { var left = S.caravan.offer - S.caravan.bought; body = '<p>商隊今天在這裡，只停留一天。</p><div class="row"><span class="grp">' + btn('caravan', '接待商隊' + (S.caravan.met ? '（已接待）' : '<small>1 點</small>'), busy || (!S.caravan.met && S.ap < 1), 'pri') + (left > 0 ? '<select id="buyn">' + [0, 1, 2].filter(function (n) { return n <= left; }).map(function (n) { return '<option value="' + n + '"' + (n === Math.min(buyN, left) ? ' selected' : '') + '>買 ' + n + ' 人（糧 ' + n * C.CFG.slave.food + '）</option>'; }).join('') + '</select>' : '') + '</span></div>'; } else { var nd = S.day + 1; while (nd < S.day + 12 && !C.caravanDay(S, nd)) nd++; body = '<p>通往王都的土路。下一支商隊大約第 ' + nd + ' 天到。</p>'; } }
+    else if (t[1] === 'edge') body = '<p>小型獵物，風險低。打 1 場。</p><div class="row">' + btn('hunt', '親自出獵<small>1 點</small>', busy || S.ap < 1 || S.lord.hurt > 0, 'pri', ' data-z="edge"') + '</div>';
+    else if (t[1] === 'mid') body = '<p>魔獸出沒，有機會拿到魔獸素材。連打 2 場。</p><div class="row">' + btn('hunt', '親自出獵<small>2 點' + (S.has.hut2 ? '' : '｜要獵人小屋 Lv2') + '</small>', busy || S.ap < 2 || !S.has.hut2 || S.lord.hurt > 0, 'pri', ' data-z="mid"') + '</div>';
+  } else if (t[0] === 'u') { title = C.B[t[1]].n; body = S.has[t[1]] ? '<p>' + C.B[t[1]].eff + '</p>' : ''; if (!S.has[t[1]]) upk = t[1]; }
+  else if (t[0] === 'l') { var k = t[1], idx = Number(t[2]), have = S.b[k] || 0, L = MP.lots[k]; title = C.B[k].n;
+    if (idx < have) body = L.job ? '<p>共 ' + have + ' 座。' + { farm: '今晚糧食（含採集、羊圈）+' + R(p.food), lumber: '今晚木柴 +' + R(p.wood), quarry: '今晚石頭 +' + R(p.stone) }[k] + '</p>' + stepper(k) : '<p>共 ' + have + ' 座，住房 ' + C.housing(S) + '（人口 ' + S.pop + '/' + C.popCap(S) + '）。</p>';
+    else upk = k; }
+  h += '<h3>' + title + '</h3>' + body;
+  var here = null; S.q.forEach(function (x, qi) { var qp = qPos(x, qi); if (qp && qp.key === key) here = { x: x, qi: qi }; });
+  if (here) h += '<p>施工中：' + C.B[here.x.k].n + '，剩 ' + C.fmt(here.x.left) + ' 天。</p>' + stepper('build') + '<div class="row">' + btn('oversee', S.overseen[here.x.id] ? '今天已監工' : '親自監工<small>1 點｜−1 天</small>', busy || S.overseen[here.x.id] || S.ap < 1, '', ' data-i="' + here.qi + '"') + '</div>';
+  else if (upk && !S.has[upk]) h += buildCard(upk, t[0] === 'f' ? '升級' : '蓋');
+  var pa = peopleAt()[key]; if (pa) h += '<p class="muted">在這裡的人：</p><div class="acts">' + pa.list.map(function (f3) { return btn('msel', f3.n + '<small>' + C.POSTS[S.post[f3.id]].n + '</small>', false, '', ' data-s="p:' + f3.id + '"'); }).join('') + '</div>';
+  return h + '</div>';
+}
 function render() {
   var keep = document.activeElement && document.activeElement.id === 'say';
   if (keep) draft = document.activeElement.value;
   var h = storeErr ? '<div class="err">' + esc(storeErr) + '</div>' : '';
   if (!S) h += viewNew();
   else {
-    var TABS = [['story', '劇情'], ['village', '村莊'], ['work', '派工'], ['build', '建造'], ['more', '紀錄']], wide = window.innerWidth >= 760;
-    if (wide && tab === 'story') tab = 'village';
-    if ((S.hunt || S.card) && tab !== 'story') tab = 'village';
-    var pg = S.hunt && tab !== 'story' ? pageHunt() : S.card && tab !== 'story' ? pageCard() : { village: pageVillage, work: pageWork, build: pageBuild, more: pageMore, story: pageStory }[tab]();
+    var TABS = [['story', '劇情'], ['map', '地圖'], ['village', '村務'], ['work', '派工'], ['build', '建造'], ['more', '紀錄']], wide = window.innerWidth >= 760;
+    if (wide && tab === 'story') tab = 'map';
+    if ((S.hunt || S.card) && tab !== 'story' && tab !== 'map') tab = 'village';
+    var pg = S.hunt && tab !== 'story' ? pageHunt() : S.card && tab !== 'story' ? pageCard() : { map: pageMap, village: pageVillage, work: pageWork, build: pageBuild, more: pageMore, story: pageStory }[tab]();
     h += topBar() + tutBar() + '<div class="tabs">' + TABS.filter(function (t) { return !(wide && t[0] === 'story'); }).map(function (t) { return '<button data-a="tab" data-k="' + t[0] + '" class="' + (tab === t[0] ? 'sel' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
     h += wide ? '<div class="wide"><div class="col">' + pageStory() + '</div><div class="col pg">' + pg + '</div></div>' : '<div class="pg' + (tab === 'story' ? ' full' : '') + '">' + pg + '</div>';
   }
@@ -223,8 +310,11 @@ app.addEventListener('click', function (e) {
   if (a === 'cls') { var nm = document.getElementById('nm'); nameIn = nm ? nm.value : nameIn; clsIn = b.dataset.k; render(); }
   else if (a === 'start') { var n2 = document.getElementById('nm'); S = C.newGame(String(Date.now()), { name: (n2 && n2.value.trim()) || '領主', cls: clsIn }); story = []; lastRep = null; KS.del('undo'); KS.del('rep'); save(); render(); arm();
     sendToAI('【開局】我是' + S.lord.name + '（' + C.CLASSES[S.lord.cls].n + '），今天起接下黑木村。\n' + C.stateBlock(S, { events: ['新領主上任的第一個清晨：領主高燒三天後在領主木屋二樓醒來，侍女莉莉絲守在床邊，把一本空白的領主帳本交給領主'] }), '【開局】' + S.lord.name + '（' + C.CLASSES[S.lord.cls].n + '）接下黑木村'); }
+  else if (a === 'msel') { mapSel = b.dataset.s; if (S.tut === 0 && /^l:(farm|lumber|quarry)/.test(mapSel)) S.tut = 1; save(); render(); }
+  else if (a === 'mclose') { mapSel = ''; render(); }
+  else if (a === 'talkto') { if (doAct({ k: 'talk', who: b.dataset.who }) && S.tut === 2) { S.tut = 3; save(); render(); } }
   else if (a === 'tutskip') { S.tut = -1; save(); render(); }
-  else if (a === 'tab') { if (S.tut === 0 && b.dataset.k === 'work') { S.tut = 1; save(); } if ((S.hunt || S.card) && b.dataset.k !== 'story' && b.dataset.k !== 'village') { toast(S.hunt ? '你還在森林裡' : '先決定眼前這件事'); return; } tab = b.dataset.k; if (tab === 'story') scrollStory = true; render(); }
+  else if (a === 'tab') { if (S.tut === 0 && b.dataset.k === 'work') { S.tut = 1; save(); } if ((S.hunt || S.card) && b.dataset.k !== 'story' && b.dataset.k !== 'village' && b.dataset.k !== 'map') { toast(S.hunt ? '你還在森林裡' : '先決定眼前這件事'); return; } tab = b.dataset.k; if (tab === 'story') scrollStory = true; render(); }
   else if (a === 'talk') { var ws = document.getElementById('who'); if (ws) talkWho = ws.value; if (doAct({ k: 'talk', who: talkWho }) && S.tut === 2) { S.tut = 3; save(); render(); } }
   else if (a === 'hunt') doAct({ k: 'hunt', zone: b.dataset.z });
   else if (a === 'caravan') { var sel = document.getElementById('buyn'); doAct({ k: 'caravan', n: sel ? Number(sel.value) : 0 }); }
@@ -247,6 +337,7 @@ app.addEventListener('click', function (e) {
   else if (a === 'newgame') showModal('重新開始？', '<p>目前第 ' + S.day + ' 天的進度會清掉（會先自動備份一份）。</p>', [['重新開始', function () { KS.set('bak.' + Date.now(), JSON.stringify(S)); S = null; story = []; lastRep = null; KS.del('save'); KS.del('undo'); KS.del('story'); closeModal(); arm(); }], ['取消', closeModal]]);
   else if (a === 'modal') modal.buttons[Number(b.dataset.i)][1]();
 });
+app.addEventListener('click', function (e) { if (!EDIT) return; var m = document.getElementById('map'); if (!m || !m.contains(e.target)) return; var r = m.getBoundingClientRect(); editXY = Math.round((e.clientX - r.left) / r.width * 1000) / 10 + ', ' + Math.round((e.clientY - r.top) / r.height * 1000) / 10; var d = document.querySelector('.mapwrap + .muted'); if (d) d.textContent = '座標：' + editXY; }, true);
 app.addEventListener('change', function (e) {
   var t = e.target; if (t.dataset.post) free(function () { return C.setPost(S, t.dataset.post, t.value); }); else if (t.id === 'buyn') buyN = Number(t.value); else if (t.id === 'who') talkWho = t.value;
 });

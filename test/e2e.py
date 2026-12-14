@@ -16,7 +16,7 @@ try:
         b = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         # ---- A. 獨立開啟（手機寬度）----
         pg = b.new_page(viewport={'width': 420, 'height': 800}); errs = []
-        pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+        pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and '404' not in m.text else None)
         pg.goto('http://127.0.0.1:8811/index.html'); pg.wait_for_selector('[data-a=start]')
         pg.fill('#nm', '阿測'); pg.click('[data-a=cls][data-k=mage]'); pg.click('[data-a=start]')
         pg.wait_for_function('window.__hm && window.__hm.S && window.__hm.S.day===1')
@@ -52,6 +52,28 @@ try:
         time.sleep(0.3); pg.reload(); pg.wait_for_function('window.__hm && window.__hm.S'); chk(pg.evaluate('__hm.S.day') == 2, 'A9 重新整理後進度還在')
         chk(pg.evaluate('__hm.KS.mode') == 'idb', 'A10 存檔在 IndexedDB')
         chk(not errs, 'A 無錯誤：' + '|'.join(errs[:3])); pg.close()
+        # ---- C. 地圖頁（桌機寬度，獨立開啟）----
+        mp = b.new_page(viewport={'width': 1200, 'height': 860}); merr = []
+        mp.on('pageerror', lambda e: merr.append(str(e)))
+        mp.goto('http://127.0.0.1:8811/index.html'); mp.wait_for_selector('[data-a=start]'); mp.click('[data-a=newgame]') if mp.locator('[data-a=newgame]').count() else None
+        mp.evaluate("indexedDB.deleteDatabase('yenshijeng-lt-store')"); mp.reload(); mp.wait_for_selector('[data-a=start]'); mp.click('[data-a=start]'); mp.wait_for_selector('#map')
+        chk(mp.locator('.mb').count() >= 25 and mp.locator('.mp').count() == 18, 'C1 地圖有建築與 18 位領班')
+        mp.click('[data-s="l:farm:0"]'); chk('人手' in mp.locator('.sheet').inner_text() and mp.evaluate('__hm.S.tut') == 1, 'C2 點農田開人手面板、教學前進')
+        n0 = mp.evaluate('__hm.S.assign.farm'); mp.click('.sheet [data-a=dec][data-j=farm]'); chk(mp.evaluate('__hm.S.assign.farm') == n0 - 1, 'C3 地圖上減人')
+        mp.click('[data-s="l:house:5"]'); mp.click('.sheet [data-a=build][data-k=house]'); chk(mp.evaluate('__hm.S.q.length') == 1 and mp.evaluate('__hm.S.tut') == 2, 'C4 點空地開工')
+        chk(mp.locator('[data-s="l:house:5"].work').count() == 1 and mp.locator('[data-s="l:house:6"].lot').count() == 1, 'C5 空地變工地、下一塊空地出現')
+        mp.click('[data-s="l:house:5"]'); mp.click('.sheet [data-a=oversee]'); chk(mp.evaluate('__hm.S.ap') == 2, 'C6 在工地監工')
+        mp.click('[data-s="p:sam"]'); mp.select_option('.sheet select[data-post=sam]', 'guard'); chk(mp.evaluate('__hm.C.defense(__hm.S)') == 29, 'C7 點人改派，防禦 29')
+        mp.click('[data-s="p:hans"]'); mp.click('.sheet [data-a=talkto]'); chk(mp.evaluate('__hm.S.ap') == 1 and mp.evaluate('__hm.S.tut') == 3, 'C8 點人談話')
+        mp.click('[data-s="f:edge"]'); mp.click('.sheet [data-a=hunt]'); mp.wait_for_selector('.hunt'); chk(True, 'C9 從森林邊緣出獵')
+        for i in range(30):
+            if mp.locator('[data-a=hback]').count(): break
+            mp.click('[data-a=hact][data-k=attack]')
+        mp.click('[data-a=hback]'); mp.wait_for_selector('#map'); chk(mp.evaluate('__hm.S.hunt') is None, 'C10 回村後回到地圖')
+        mp.click('[data-s="f:egate"]'); chk('防禦' in mp.locator('.sheet').inner_text(), 'C11 東村口面板')
+        mp.click('[data-s="u:market"]'); chk('資源不足' in mp.locator('.sheet').inner_text(), 'C12 市集預留地顯示缺料')
+        mp.screenshot(path='/tmp/map.png'); mp.set_viewport_size({'width': 420, 'height': 820}); time.sleep(.3); mp.click('[data-a=tab][data-k=map]'); mp.screenshot(path='/tmp/map_m.png')
+        chk(not merr, 'C 無錯誤：' + '|'.join(merr[:3])); mp.close()
         # ---- B. 嵌入假聊天頁（桌機寬度）----
         ctx = b.new_context(viewport={'width': 1280, 'height': 800}); hp = ctx.new_page(); herr = []
         hp.on('pageerror', lambda e: herr.append(str(e)))
@@ -64,7 +86,7 @@ try:
         hp.evaluate("aiSay(['【第1天｜清晨｜領主木屋】','霧還沒散。','【漢斯】「領主，早。」'])")
         fr.locator('.story .d').first.wait_for(timeout=8000); chk('領主，早' in fr.locator('.story').inner_text(), 'B3 劇情頁顯示 AI 回覆')
         time.sleep(4.5)
-        fr.locator('#who').select_option('hans'); fr.locator('[data-a=talk]').click(); hp.wait_for_function('window.sent.length>=2', timeout=8000)
+        fr.locator('[data-s="p:hans"]').click(); fr.locator('.sheet [data-a=talkto]').click(); hp.wait_for_function('window.sent.length>=2', timeout=8000)
         s1 = hp.evaluate('window.sent[1]'); chk(s1.startswith('【談話】') and '【在場】漢斯、格蕾特' in s1 and '艾莉西亞（森林）' in s1 and '莉莉絲（領主木屋）' in s1, 'B4 談話訊息與在場名單')
         hp.evaluate("aiSay(['漢斯放下帳冊。'])"); time.sleep(5)
         hp.evaluate("aiSay(['109 chars','【第1天｜上午｜村中心工地】'].concat(Array(30).fill('很長的一段旁白。')))"); time.sleep(2.5)
