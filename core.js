@@ -2,7 +2,7 @@
  * 所有數字只在這裡；介面與 AI 都不自己算。 */
 (function (G) {
 'use strict';
-var VER = '2.3.0';
+var VER = '2.3.1';
 var CFG = {
   laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
   jobs: {
@@ -435,6 +435,34 @@ function endDay(S) {
   return rep;
 }
 
+/* ---------- 存檔碼：很短的一行，附在每則玩家訊息後面；面板的存檔不見時可以從對話讀回來 ---------- */
+var HASKEYS = ['well2', 'chief2', 'hut2', 'fence2', 'smith2', 'kitchen2', 'leather2', 'mill2', 'sheep2', 'market', 'tower', 'barracks', 'herb'], RESKEYS = ['food', 'wood', 'stone', 'iron', 'hide', 'mats'], MULTI = ['house', 'farm', 'lumber', 'quarry'], JOBS = ['farm', 'lumber', 'quarry', 'sheep', 'build'], CLS = ['warrior', 'mage', 'priest'], BKEYS = Object.keys(B);
+function packSave(S) {
+  var mask = 0; HASKEYS.forEach(function (k, i) { if (S.has[k]) mask |= 1 << i; });
+  return JSON.stringify([1, S.seq || 0, S.seed, S.day, S.ap, S.tier, S.pop, S.mil, S.lord.name, CLS.indexOf(S.lord.cls), S.lord.hurt,
+    RESKEYS.map(function (k) { return Math.round(S.res[k] * 10); }), MULTI.map(function (k) { return S.b[k] || 0; }), MULTI.map(function (k) { return lv2(S, k); }), mask,
+    S.q.map(function (x) { return [BKEYS.indexOf(x.k), Math.round(x.left * 2), x.id, S.overseen[x.id] ? 1 : 0]; }), JOBS.map(function (k) { return S.assign[k] || 0; }),
+    FOREMEN.map(function (f) { return Math.max(0, f.posts.indexOf(S.post[f.id])); }).join(''), FOREMEN.map(function (f) { return Math.min(9, S.hurt[f.id] || 0); }).join(''),
+    S.run, S.trades, Math.round((S.net || 0) * 10), S.caravan ? [S.caravan.offer, S.caravan.bought, S.caravan.met ? 1 : 0] : 0, S.braced ? 1 : 0, S.hunted || 0,
+    [S.stats.raids || 0, S.stats.lost || 0, S.stats.bought || 0, S.stats.hunts || 0], S.tut, S.card || 0, (S.deck || []).join(','), [S.buff.def || 0, S.buff.days || 0], S.place]);
+}
+function unpackSave(code) {
+  var a; try { a = typeof code === 'string' ? JSON.parse(code) : code; } catch (e) { return null; }
+  if (!Array.isArray(a) || a[0] !== 1 || a.length < 31) return null;
+  var S = newGame(a[2], { name: String(a[8]).slice(0, 12), cls: CLS[a[9]] || 'warrior' }), i = 0;
+  S.seq = a[1] | 0; S.day = a[3] | 0; S.ap = a[4] | 0; S.tier = a[5] ? 1 : 0; S.pop = a[6] | 0; S.mil = a[7] | 0; S.lord.hurt = a[10] | 0;
+  RESKEYS.forEach(function (k, j) { S.res[k] = Math.max(0, (a[11][j] || 0) / 10); }); S.res.mats = Math.round(S.res.mats); S.res.hide = Math.round(S.res.hide);
+  MULTI.forEach(function (k, j) { S.b[k] = Math.max(0, Math.min(B[k].max, a[12][j] | 0)); S.lv[k] = Math.max(0, Math.min(S.b[k], a[13][j] | 0)); });
+  S.has = {}; HASKEYS.forEach(function (k, j) { if (a[14] & (1 << j)) S.has[k] = 1; });
+  S.q = []; S.overseen = {}; (a[15] || []).slice(0, CFG.queue).forEach(function (x) { var k = BKEYS[x[0]]; if (!k) return; S.q.push({ k: k, left: Math.max(0, x[1] / 2), id: String(x[2]) }); if (x[3]) S.overseen[String(x[2])] = 1; });
+  JOBS.forEach(function (k, j) { S.assign[k] = Math.max(0, a[16][j] | 0); });
+  FOREMEN.forEach(function (f, j) { S.post[f.id] = f.posts[+String(a[17]).charAt(j)] || f.posts[0]; var h = +String(a[18]).charAt(j) || 0; if (h) S.hurt[f.id] = h; else delete S.hurt[f.id]; });
+  S.run = a[19] | 0; S.trades = a[20] | 0; S.net = (a[21] || 0) / 10; S.caravan = a[22] ? { offer: a[22][0] | 0, bought: a[22][1] | 0, met: !!a[22][2] } : null; S.braced = !!a[23]; S.hunted = a[24] | 0;
+  S.stats = { raids: a[25][0] | 0, lost: a[25][1] | 0, bought: a[25][2] | 0, hunts: a[25][3] | 0 }; S.tut = a[26] | 0; S.card = a[27] && cardById(a[27]) ? a[27] : null;
+  S.deck = a[28] ? String(a[28]).split(',').filter(function (c) { return cardById(c); }) : []; S.buff = { def: a[29][0] | 0, days: a[29][1] | 0 }; S.place = String(a[30]).slice(0, 12);
+  S.log = ['第 ' + S.day + ' 天：帳本從對話紀錄重建。']; S.pending = []; clampAssign(S); return S;
+}
+
 /* ---------- 給 AI 的狀態區塊 ---------- */
 function stateBlock(S, opt) {
   opt = opt || {}; var r = S.res, pr = presence(S, S.place), fc = raidForecast(S), out = [];
@@ -465,7 +493,7 @@ var API = { VER: VER, CFG: CFG, B: B, FOREMEN: FOREMEN, POSTS: POSTS, CLASSES: C
   housing: housing, wellCap: wellCap, popCap: popCap, milCap: milCap, labor: labor, defense: defense, slots: slots, used: used, idle: idle, buildNeed: buildNeed,
   production: production, planNet: planNet, nextRaid: nextRaid, raidForecast: raidForecast, raidIndex: raidIndex, raidStrength: raidStrength, caravanDay: caravanDay,
   setAssign: setAssign, autoAssign: autoAssign, clampAssign: clampAssign, setPost: setPost, buildCheck: buildCheck, startBuild: startBuild, buildList: buildList, costText: costText,
-  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
+  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, packSave: packSave, unpackSave: unpackSave, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
   presence: presence, placeOf: placeOf, act: act, migrate: migrate, nPost: nPost, gateMiss: gateMiss, endDay: endDay, stateBlock: stateBlock, dayEndMessage: dayEndMessage, actionMessage: actionMessage, fmt: fmt };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else G.HMCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);

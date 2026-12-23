@@ -1,0 +1,332 @@
+om = S.assign.lumber >= S.assign.quarry ? 'lumber' : 'quarry'; if (S.assign[from] <= 0) break; S.assign[from]--; moved.push(CFG.jobs[from].n);
+  }
+  var crew = free + moved.length; S.assign.build += crew;
+  note(S, '開工：' + d.n + (crew < CFG.buildCrew ? '（工地只有 ' + crew + ' 人）' : ''));
+  return { ok: true, crew: crew, moved: moved };
+}
+function costText(c) { return '木' + c[0] + (c[1] ? ' 石' + c[1] : '') + (c[2] ? ' 鐵' + c[2] : ''); }
+function buildList(S) {
+  return Object.keys(B).map(function (k) { var c = buildCheck(S, k), d = B[k];
+    return { k: k, n: d.n, cost: costText(d.cost), days: d.cost[3], eff: d.eff, ok: !!c.ok, err: c.err || '', have: d.multi ? S.b[k] || 0 : d.up ? lv2(S, d.up) : (S.has[k] ? 1 : 0), of: d.up ? S.b[d.up] || 0 : 0, up: d.up || '', done: d.up ? lv2(S, d.up) >= (S.b[d.up] || 0) : !d.multi && !!S.has[k] }; });
+}
+
+/* ---------- 在場 ---------- */
+function placeOf(S, id) { if (S.hurt[id] > 0) return '養傷中'; return POSTS[S.post[id]].place; }
+function presence(S, place) {
+  var here = [], away = [];
+  FOREMEN.forEach(function (f) { var p = placeOf(S, f.id); if (p === place && !(S.hurt[f.id] > 0)) here.push(f.n); else away.push(f.n + '（' + p + '）'); });
+  return { here: here, away: away };
+}
+
+/* ---------- 領主行動 ---------- */
+function note(S, t) { S.log.push('第 ' + S.day + ' 天：' + t); if (S.log.length > 80) S.log = S.log.slice(-80); S.pending.push(t); if (S.pending.length > 12) S.pending = S.pending.slice(-12); }
+function spend(S, n) { if (S.ended) return '這一天已經結束'; if (S.ap < n) return '行動點不夠（需要 ' + n + '，剩 ' + S.ap + '）'; S.ap -= n; return ''; }
+function act(S, a) {
+  var e, f, r;
+  if (S.card) return { err: '巡視遇到的事還沒決定' };
+  if (a.k === 'talk') {
+    f = FOREMEN.filter(function (x) { return x.id === a.who; })[0]; if (!f) return { err: '找不到這個人' };
+    if (S.hurt[f.id] > 0) return { err: f.n + '在養傷，今天先讓他休息' };
+    if (POSTS[S.post[f.id]].away) return { err: f.n + '帶隊出獵去了，傍晚才回來。想談就先把他調回村裡' };
+    if ((e = spend(S, 1))) return { err: e };
+    S.place = placeOf(S, f.id);
+    return { ok: true, text: '【談話】我到' + S.place + '找' + f.n + '談' + (a.topic ? '：' + a.topic : '談今天的事') + '。', result: f.n + '今天的崗位：' + POSTS[S.post[f.id]].n };
+  }
+  if (a.k === 'oversee') {
+    var x = S.q[a.i]; if (!x) return { err: '沒有這件工程' };
+    if (S.overseen[x.id]) return { err: '這件工程今天已經監過工了' };
+    if ((e = spend(S, 1))) return { err: e };
+    S.overseen[x.id] = 1; x.left = Math.max(0, x.left - 1); S.place = '村中心工地';
+    note(S, '領主親自監工：' + B[x.k].n + '（剩 ' + fmt(x.left) + ' 天）');
+    return { ok: true, text: '【監工】我到工地盯' + B[x.k].n + '的進度，自己也下去搬料。', result: B[x.k].n + '工期 −1 天，還剩 ' + fmt(x.left) + ' 天' };
+  }
+  if (a.k === 'hunt') return huntRoll(S, a.zone === 'mid' ? 'mid' : 'edge');
+  if (a.k === 'patrol') {
+    if (S.card) return { err: '還有一件事等你決定' };
+    if ((e = spend(S, 1))) return { err: e };
+    if (!S.deck || !S.deck.length) { S.deck = CARDS.map(function (c) { return c.id; }); var rd = rng(hash(S.seed + '|deck|' + S.day)); for (var i2 = S.deck.length - 1; i2 > 0; i2--) { var j2 = Math.floor(rd() * (i2 + 1)), t2 = S.deck[i2]; S.deck[i2] = S.deck[j2]; S.deck[j2] = t2; } }
+    S.card = S.deck.shift(); var cd = cardById(S.card); S.place = cd.place;
+    return { ok: true, card: cd, silent: true };
+  }
+  if (a.k === 'caravan') {
+    if (!S.caravan) return { err: '商隊今天不在村裡' };
+    var n = Math.max(0, Math.min(a.n || 0, S.caravan.offer - S.caravan.bought));
+    if (!S.caravan.met && (e = spend(S, 1))) return { err: e };
+    S.caravan.met = true; S.place = '西村口';
+    var got = 0;
+    for (var i = 0; i < n; i++) { if (S.pop >= popCap(S) || S.res.food < CFG.slave.food + S.pop * CFG.slave.keep) break; S.res.food -= CFG.slave.food; S.pop++; got++; }
+    S.caravan.bought += got; S.stats.bought += got;
+    if (n && !got) return { ok: true, text: '【商隊】我到西村口接待商隊。', result: '想買人但買不成：' + (S.pop >= popCap(S) ? '住房或水井容量已滿' : '糧食不夠（每人 ' + CFG.slave.food + '，買完要留 ' + S.pop * CFG.slave.keep + '）') };
+    if (got) note(S, '向商隊買下 ' + got + ' 人，成為村民');
+    return { ok: true, text: '【商隊】我到西村口接待商隊' + (got ? '，談妥帶 ' + got + ' 個人留下' : '，看看他們帶了什麼') + '。', result: got ? '糧食 −' + got * CFG.slave.food + '，人口 +' + got + '；他們從今天起就是黑木村的村民' : '今天沒有買人' };
+  }
+  if (a.k === 'brace') {
+    if (raidIndex(S.day) < 0) return { err: '今天沒有襲擊預警' };
+    if (S.braced) return { err: '已經在備戰了' };
+    if ((e = spend(S, 1))) return { err: e };
+    S.braced = true; S.place = '東村口'; note(S, '領主到東村口備戰（今晚防禦 +' + CFG.brace + '）');
+    return { ok: true, text: '【備戰】我到東村口，和民兵一起檢查柵欄、分配位置。', result: '今晚防禦 +' + CFG.brace + '，目前 ' + defense(S, true) };
+  }
+  if (a.k === 'promote') {
+    var m = gateMiss(S); if (m.length) return { err: '條件未滿：' + m.join('、') };
+    S.res.wood -= CFG.gate.lump.wood; S.res.stone -= CFG.gate.lump.stone; S.tier = 1; S.place = '村長屋';
+    note(S, '黑木村升格為聚落');
+    return { ok: true, text: '【升格】我召集全村，宣布黑木村從今天起是聚落。', result: '村子升格為聚落（第 ' + S.day + ' 天）。扣除木柴 ' + CFG.gate.lump.wood + '、石頭 ' + CFG.gate.lump.stone };
+  }
+  return { err: '未知行動' };
+}
+function fmt(x) { return x % 1 ? x.toFixed(1) : String(x); }
+
+/* ---------- 巡視事件卡 ---------- */
+function cardById(id) { return CARDS.filter(function (c) { return c.id === id; })[0]; }
+function cardOptionCheck(S, o) {
+  var fx = o.fx, r = S.res;
+  if (fx.wood < 0 && r.wood < -fx.wood) return '木柴不夠'; if (fx.stone < 0 && r.stone < -fx.stone) return '石頭不夠'; if (fx.food < 0 && r.food < -fx.food) return '糧食不夠';
+  return '';
+}
+function cardChoose(S, i) {
+  var cd = cardById(S.card); if (!cd) return { err: '沒有待決定的事' };
+  var o = cd.o[i]; if (!o) return { err: '沒有這個選項' }; var e = cardOptionCheck(S, o); if (e) return { err: e };
+  var fx = o.fx, extra = '';
+  ['food', 'wood', 'stone', 'iron', 'hide'].forEach(function (k) { if (fx[k]) S.res[k] = Math.max(0, S.res[k] + fx[k]); });
+  if (fx.buff) S.buff = { def: fx.buff[0], days: fx.buff[1] };
+  if (fx.sick) S.hurt[fx.sick[0]] = fx.sick[1] + 1;
+  if (fx.pop) { if (S.pop < popCap(S)) { S.pop += fx.pop; extra = '（人口 ' + S.pop + '）'; } else extra = '（沒有住房空位，人沒留下）'; }
+  S.card = null; clampAssign(S);
+  note(S, '巡視' + cd.place + '：' + o.n + '（' + o.r + '）' + extra);
+  return { ok: true, text: '【巡視】我到' + cd.place + '走了一圈。' + cd.t + '我決定：' + o.n + '。', result: o.r + extra };
+}
+
+/* ---------- 出獵（擲骰直接出結果） ---------- */
+var HUNTCFG = { catch: 0.8, win: 0.88, hurt: { warrior: 0.02, mage: 0.04, priest: 0.022 }, mat: { warrior: 0, mage: 0.25, priest: 0 }, food: { warrior: 2, mage: 0, priest: 0 } };
+function enMax() { return 0; }
+function huntRoll(S, zone) {
+  if (zone === 'mid' && !S.has.hut2) return { err: '要先把獵人小屋升到 Lv2 才能進中層' };
+  if (S.lord.hurt > 0) return { err: '你的傷還沒好，今天不能出獵' };
+  var e = spend(S, HUNT.ap[zone]); if (e) return { err: e };
+  S.stats.hunts = (S.stats.hunts || 0) + 1;
+  var cls = S.lord.cls, rd = rng(hash(S.seed + '|hunt|' + S.day + '|' + S.stats.hunts)), pool = ENEMY[zone], L = { food: 0, hide: 0, mats: 0 }, sum = [], kills = [], hurt = 0, where = zone === 'mid' ? '森林中層' : '森林邊緣';
+  for (var i = 0; i < HUNT.encounters[zone] && hurt < 2; i++) {
+    var d = pool[Math.floor(rd() * pool.length)], tut = S.tut === 3;
+    if (tut) d = ENEMY.edge[0];
+    if (!d.atk) { if (tut || rd() < HUNTCFG.catch) { got(d); sum.push('追上' + d.n + '，一擊放倒'); } else sum.push(d.n + '太機警，鑽進樹叢跑了'); continue; }
+    var hc = d.atk * HUNTCFG.hurt[cls], h = rd(), w = rd();
+    if (h < hc / 4) { hurt = 2; L = { food: 0, hide: 0, mats: 0 }; kills = []; sum.push('被' + d.n + '撞倒，丟下獵物逃出森林'); break; }
+    if (w < HUNTCFG.win) { got(d); sum.push((h < hc ? '挨了' + d.n + '一下，還是' : '') + '打倒' + d.n); } else sum.push(d.n + '太兇，打了幾回合只能退開');
+    if (h < hc) hurt = Math.max(hurt, 1);
+  }
+  function got(d) { L.food += d.food + HUNTCFG.food[cls]; L.hide += d.hide || 0; if (d.mat && rd() < d.mat + HUNTCFG.mat[cls]) L.mats += d.id === 'bear' && rd() < 0.4 ? 2 : 1; kills.push(d.n); }
+  if (hurt === 1 && cls === 'priest' && rd() < 0.5) { hurt = 0; sum.push('回程用治療術把傷口收了'); }
+  S.res.food += L.food; S.res.hide += L.hide; S.res.mats += L.mats; if (hurt) S.lord.hurt = Math.max(S.lord.hurt, hurt);
+  var head = hurt === 2 ? '被打倒、空手逃回' : (kills.length ? '打到' + kills.join('、') : '空手而回');
+  var res = '出獵結果：' + head + '。糧食 +' + L.food + (L.hide ? '、毛皮 +' + L.hide : '') + (L.mats ? '、魔獸素材 +' + L.mats : '') + '。' +
+    (hurt === 2 ? '領主本人受了重傷，接下來兩天各少一個行動點。' : hurt === 1 ? '領主本人受了輕傷，明天少一個行動點。' : '領主沒有受傷。') + '過程：' + sum.join('；') + '。';
+  note(S, '領主到' + where + '出獵：' + head + '，糧食 +' + L.food + (L.mats ? '、素材 +' + L.mats : '') + (hurt ? '，受傷' : ''));
+  S.place = '東村口';
+  return { ok: true, text: '【出獵】我帶著武器進' + where + '打獵，傍晚前從東村口回到村裡。', result: res, loot: L, hurt: hurt };
+}
+
+/* ---------- 升格 ---------- */
+function gateMiss(S) {
+  var g = CFG.gate, m = []; if (S.tier >= 1) return ['已經是聚落'];
+  if (S.pop < g.pop) m.push('人口 ' + S.pop + '/' + g.pop);
+  if (housing(S) < g.housing) m.push('住房 ' + housing(S) + '/' + g.housing);
+  if (defense(S) < g.def) m.push('防禦 ' + defense(S) + '/' + g.def);
+  if (S.mil < g.mil) m.push('民兵 ' + S.mil + '/' + g.mil);
+  if (S.run < g.surplusDays) m.push('糧食盈餘連續 ' + S.run + '/' + g.surplusDays + ' 天');
+  if (S.res.mats < g.mats) m.push('魔獸素材 ' + S.res.mats + '/' + g.mats);
+  ['market', 'tower', 'barracks', 'chief2', 'well2'].forEach(function (k) { if (!S.has[k]) m.push(B[k].n); });
+  if (S.trades < 1) m.push('市集交易 0/1');
+  if (S.res.wood < g.lump.wood || S.res.stone < g.lump.stone) m.push('升格費用 木' + g.lump.wood + ' 石' + g.lump.stone);
+  return m;
+}
+
+/* ---------- 結束一天 ---------- */
+function endDay(S) {
+  var rep = { day: S.day, lines: [], narrate: [] }, p = production(S), rnd = rng(hash(S.seed + '|night|' + S.day));
+  function L(t, nar) { rep.lines.push(t); if (nar) rep.narrate.push(t); }
+  /* 自動出獵 */
+  var huntFood = 0;
+  if (anyPost(S, 'hunt')) {
+    var h = rnd();
+    if (h < 0.1) huntFood = 12; else if (h < 0.7) huntFood = 8; else if (h < 0.9) huntFood = 0; else if (h < 0.99) { huntFood = 4; S.hurt.alicia = S.has.herb || S.lord.cls === 'priest' ? 1 : 2; L('艾莉西亞出獵受了輕傷，要休養 ' + S.hurt.alicia + ' 天', true); }
+    else { huntFood = 0; S.hurt.alicia = S.has.herb || S.lord.cls === 'priest' ? 4 : 5; L('艾莉西亞出獵受了重傷，要休養 ' + S.hurt.alicia + ' 天', true); }
+  }
+  var net = p.food + huntFood - p.eat;
+  S.res.food += net; S.res.wood += p.wood; S.res.stone += p.stone; S.res.hide += p.hide; S.net = net;
+  S.run = planNet(S) >= CFG.gate.surplus ? S.run + 1 : 0;
+  L('產出：糧食 ' + (net >= 0 ? '+' : '') + R(net) + '（收 ' + R(p.food + huntFood) + '、吃 ' + R(p.eat) + '）、木柴 +' + R(p.wood) + '、石頭 +' + R(p.stone));
+  if (S.res.food < 0) { S.res.food = 0; S.pop = Math.max(10, S.pop - 1); L('糧倉見底，一名村民離開了村子（沒有人死亡）', true); }
+  /* 工程 */
+  var crew = S.assign.build, bonus = FOREMEN.filter(function (f) { return onPost(S, f.id, 'build'); }).length;
+  S.q.forEach(function (x) { var pr = Math.min(1, crew / CFG.buildCrew); crew = Math.max(0, crew - CFG.buildCrew); if (pr > 0 && bonus > 0) { pr += 0.5; bonus--; } x.left = Math.max(0, x.left - pr); if (pr === 0) L(B[x.k].n + '工地沒有人，今天停工'); });
+  S.q = S.q.filter(function (x) { if (x.left > 0) return true; var bd = B[x.k]; if (bd.multi) S.b[x.k] = (S.b[x.k] || 0) + 1; else if (bd.up) S.lv[bd.up] = lv2(S, bd.up) + 1; else S.has[x.k] = 1; L(bd.n + '完工', true); return false; });
+  /* 民兵 */
+  if (S.mil < Math.min(milCap(S), Math.floor(S.pop * 0.25))) { S.mil++; L('一名村民完成訓練，加入民兵（共 ' + S.mil + ' 人）'); }
+  /* 襲擊 */
+  var ri = raidIndex(S.day);
+  if (ri >= 0) {
+    var str = raidStrength(ri), d = defense(S, true), lost = d < str * 1.2; S.stats.raids++;
+    if (lost) { S.stats.lost++; S.res.food *= 0.9; S.res.wood *= 0.9; S.res.stone *= 0.9; L('入夜後魔獸襲擊東村口：強度 ' + str + '，防禦 ' + d + '，失守。糧食、木柴、石頭各損失一成，沒有人死亡', true); }
+    else { S.res.mats += 2; L('入夜後魔獸襲擊東村口：強度 ' + str + '，防禦 ' + d + '，守住了。從屍體上取得魔獸素材 2', true); }
+  }
+  /* 換日 */
+  rep.lines.forEach(function (t) { S.log.push('第 ' + S.day + ' 天夜：' + t); });
+  if (S.buff && S.buff.days > 0) { S.buff.days--; if (!S.buff.days) S.buff.def = 0; }
+  S.card = null;
+  S.day++; S.ap = CFG.ap; S.braced = false; S.overseen = {}; S.hunted = 0; S.caravan = null; S.ended = false; S.place = '領主木屋';
+  if (S.lord.hurt > 0 && anyPost(S, 'maid')) S.lord.hurt--;
+  if (S.lord.hurt > 0) { S.ap = Math.max(1, S.ap - 1); S.lord.hurt--; }
+  Object.keys(S.hurt).forEach(function (k) { if (S.hurt[k] > 0) S.hurt[k]--; });
+  var morning = [];
+  if (S.pop < popCap(S) && rnd() < CFG.immig * (S.has.chief2 ? 1.2 : 1) * (1 + nPost(S, 'office') * 0.2) * (net < 0 ? 0.3 : 1)) { S.pop++; morning.push('一名流民在村裡落腳（人口 ' + S.pop + '）'); }
+  if (caravanDay(S, S.day)) {
+    var iron = 8 + nPost(S, 'weave') * 2, hr = S.has.leather2 ? 2 : CFG.hideRate, sw = Math.floor(S.res.hide / hr); S.res.iron += iron + sw; S.res.hide -= sw * hr;
+    S.caravan = { offer: S.has.market ? 2 : 1, bought: 0, met: false }; if (S.has.market) S.trades++;
+    var cv = '商隊抵達西村口，只停留今天：帶來鐵 ' + iron + (sw ? '，毛皮另換到鐵 ' + sw : '') + '；可以買 ' + S.caravan.offer + ' 人';
+    morning.push(cv); rep.narrate.push(cv);
+  }
+  var fc = raidForecast(S);
+  if (fc && fc.known) morning.push(fc.in === 0 ? '今晚魔獸會來襲' + (fc.str ? '（強度 ' + fc.str + '，防禦要 ' + fc.need + '）' : '') : '東邊林子有動靜：' + fc.in + ' 天後會有魔獸來襲' + (fc.str ? '（強度 ' + fc.str + '，防禦要 ' + fc.need + '）' : ''));
+  clampAssign(S);
+  if (idle(S) > 0) morning.push('有 ' + idle(S) + ' 人還沒派工');
+  rep.morning = morning; morning.forEach(function (t) { S.log.push('第 ' + S.day + ' 天晨：' + t); });
+  if (S.log.length > 80) S.log = S.log.slice(-80);
+  S.pending = [];
+  return rep;
+}
+
+/* ---------- 存檔碼：很短的一行，附在每則玩家訊息後面；面板的存檔不見時可以從對話讀回來 ---------- */
+var HASKEYS = ['well2', 'chief2', 'hut2', 'fence2', 'smith2', 'kitchen2', 'leather2', 'mill2', 'sheep2', 'market', 'tower', 'barracks', 'herb'], RESKEYS = ['food', 'wood', 'stone', 'iron', 'hide', 'mats'], MULTI = ['house', 'farm', 'lumber', 'quarry'], JOBS = ['farm', 'lumber', 'quarry', 'sheep', 'build'], CLS = ['warrior', 'mage', 'priest'], BKEYS = Object.keys(B);
+function packSave(S) {
+  var mask = 0; HASKEYS.forEach(function (k, i) { if (S.has[k]) mask |= 1 << i; });
+  return JSON.stringify([1, S.seq || 0, S.seed, S.day, S.ap, S.tier, S.pop, S.mil, S.lord.name, CLS.indexOf(S.lord.cls), S.lord.hurt,
+    RESKEYS.map(function (k) { return Math.round(S.res[k] * 10); }), MULTI.map(function (k) { return S.b[k] || 0; }), MULTI.map(function (k) { return lv2(S, k); }), mask,
+    S.q.map(function (x) { return [BKEYS.indexOf(x.k), Math.round(x.left * 2), x.id, S.overseen[x.id] ? 1 : 0]; }), JOBS.map(function (k) { return S.assign[k] || 0; }),
+    FOREMEN.map(function (f) { return Math.max(0, f.posts.indexOf(S.post[f.id])); }).join(''), FOREMEN.map(function (f) { return Math.min(9, S.hurt[f.id] || 0); }).join(''),
+    S.run, S.trades, Math.round((S.net || 0) * 10), S.caravan ? [S.caravan.offer, S.caravan.bought, S.caravan.met ? 1 : 0] : 0, S.braced ? 1 : 0, S.hunted || 0,
+    [S.stats.raids || 0, S.stats.lost || 0, S.stats.bought || 0, S.stats.hunts || 0], S.tut, S.card || 0, (S.deck || []).join(','), [S.buff.def || 0, S.buff.days || 0], S.place]);
+}
+function unpackSave(code) {
+  var a; try { a = typeof code === 'string' ? JSON.parse(code) : code; } catch (e) { return null; }
+  if (!Array.isArray(a) || a[0] !== 1 || a.length < 31) return null;
+  var S = newGame(a[2], { name: String(a[8]).slice(0, 12), cls: CLS[a[9]] || 'warrior' }), i = 0;
+  S.seq = a[1] | 0; S.day = a[3] | 0; S.ap = a[4] | 0; S.tier = a[5] ? 1 : 0; S.pop = a[6] | 0; S.mil = a[7] | 0; S.lord.hurt = a[10] | 0;
+  RESKEYS.forEach(function (k, j) { S.res[k] = Math.max(0, (a[11][j] || 0) / 10); }); S.res.mats = Math.round(S.res.mats); S.res.hide = Math.round(S.res.hide);
+  MULTI.forEach(function (k, j) { S.b[k] = Math.max(0, Math.min(B[k].max, a[12][j] | 0)); S.lv[k] = Math.max(0, Math.min(S.b[k], a[13][j] | 0)); });
+  S.has = {}; HASKEYS.forEach(function (k, j) { if (a[14] & (1 << j)) S.has[k] = 1; });
+  S.q = []; S.overseen = {}; (a[15] || []).slice(0, CFG.queue).forEach(function (x) { var k = BKEYS[x[0]]; if (!k) return; S.q.push({ k: k, left: Math.max(0, x[1] / 2), id: String(x[2]) }); if (x[3]) S.overseen[String(x[2])] = 1; });
+  JOBS.forEach(function (k, j) { S.assign[k] = Math.max(0, a[16][j] | 0); });
+  FOREMEN.forEach(function (f, j) { S.post[f.id] = f.posts[+String(a[17]).charAt(j)] || f.posts[0]; var h = +String(a[18]).charAt(j) || 0; if (h) S.hurt[f.id] = h; else delete S.hurt[f.id]; });
+  S.run = a[19] | 0; S.trades = a[20] | 0; S.net = (a[21] || 0) / 10; S.caravan = a[22] ? { offer: a[22][0] | 0, bought: a[22][1] | 0, met: !!a[22][2] } : null; S.braced = !!a[23]; S.hunted = a[24] | 0;
+  S.stats = { raids: a[25][0] | 0, lost: a[25][1] | 0, bought: a[25][2] | 0, hunts: a[25][3] | 0 }; S.tut = a[26] | 0; S.card = a[27] && cardById(a[27]) ? a[27] : null;
+  S.deck = a[28] ? String(a[28]).split(',').filter(function (c) { return cardById(c); }) : []; S.buff = { def: a[29][0] | 0, days: a[29][1] | 0 }; S.place = String(a[30]).slice(0, 12);
+  S.log = ['第 ' + S.day + ' 天：帳本從對話紀錄重建。']; S.pending = []; clampAssign(S); return S;
+}
+
+/* ---------- 給 AI 的狀態區塊 ---------- */
+function stateBlock(S, opt) {
+  opt = opt || {}; var r = S.res, pr = presence(S, S.place), fc = raidForecast(S), out = [];
+  out.push('[[HMS]]');
+  out.push('【帳本】第' + S.day + '天｜' + TIER[S.tier] + '｜領主在' + S.place + '｜糧食' + R(r.food) + ' 木柴' + R(r.wood) + ' 石頭' + R(r.stone) + ' 鐵' + R(r.iron) + (r.mats ? ' 魔獸素材' + r.mats : ''));
+  out.push('【村況】人口' + S.pop + '/' + popCap(S) + '｜民兵' + S.mil + '｜防禦' + defense(S, true) + (fc && fc.known ? '｜魔獸' + (fc.in === 0 ? '今晚' : fc.in + '天後') + '來襲' : ''));
+  if (S.q.length) out.push('【工程】' + S.q.map(function (x) { return B[x.k].n + '剩' + fmt(x.left) + '天'; }).join('、'));
+  if (S.caravan) out.push('【商隊】今天在西村口');
+  out.push('【在場】' + (pr.here.length ? pr.here.join('、') + '（只有在場者能開口）' : '沒有領班在這裡（可以有無名村民，但不要讓不在場的人出現）'));
+  if (pr.away.length) out.push('【不在場】' + pr.away.join('、') + '（只能被提起，不能出現在眼前）');
+  out.push('【約定】數字與結果以這份帳本為準，照著寫，不要增減物資、人口或另外安排戰鬥結果；結尾不要替領主做決定。');
+  if (opt.digest && opt.digest.length) out.push('【這段期間】' + opt.digest.join('；'));
+  if (opt.result) out.push('【結果】' + opt.result);
+  /* 最後一段一定是「這回合要演什麼」，不停在純資料 */
+  if (opt.events && opt.events.length) out.push('【要演出】' + opt.events.join('；'));
+  else if (opt.result) out.push('【要演出】把上面的結果寫成這一回合的劇情。');
+  else out.push('【要演出】回應領主剛才那句話：只寫過程與在場者的反應。');
+  out.push('[[/HMS]]');
+  return out.join('\n');
+}
+function dayEndMessage(S, rep) {
+  var ev = rep.narrate.slice(), dg = rep.lines.filter(function (t) { return ev.indexOf(t) < 0; }).concat((rep.morning || []).filter(function (t) { return ev.indexOf(t) < 0; }));
+  return '【日結】第 ' + rep.day + ' 天結束，我回到領主木屋過夜；現在是第 ' + S.day + ' 天清晨。\n' + stateBlock(S, { events: ev, digest: dg });
+}
+function actionMessage(S, res) { var dg = S.pending.slice(0, -1); return res.text + '\n' + stateBlock(S, { result: res.result, digest: [] }); }
+
+var API = { VER: VER, CFG: CFG, B: B, FOREMEN: FOREMEN, POSTS: POSTS, CLASSES: CLASSES, TIER: TIER, clone: clone, newGame: newGame,
+  housing: housing, wellCap: wellCap, popCap: popCap, milCap: milCap, labor: labor, defense: defense, slots: slots, used: used, idle: idle, buildNeed: buildNeed,
+  production: production, planNet: planNet, nextRaid: nextRaid, raidForecast: raidForecast, raidIndex: raidIndex, raidStrength: raidStrength, caravanDay: caravanDay,
+  setAssign: setAssign, autoAssign: autoAssign, clampAssign: clampAssign, setPost: setPost, buildCheck: buildCheck, startBuild: startBuild, buildList: buildList, costText: costText,
+  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, packSave: packSave, unpackSave: unpackSave, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
+  presence: presence, placeOf: placeOf, act: act, migrate: migrate, nPost: nPost, gateMiss: gateMiss, endDay: endDay, stateBlock: stateBlock, dayEndMessage: dayEndMessage, actionMessage: actionMessage, fmt: fmt };
+if (typeof module !== 'undefined' && module.exports) module.exports = API; else G.HMCore = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* 黑木村 村莊地圖資料 map.js —— 座標是地圖寬高的百分比（錨點在圖的底部中央），w 是圖寬佔地圖寬的百分比。
+ * 換底圖後只要改這裡的座標；網址加 ?edit=1 可以點地圖讀座標。 */
+(function (G) {
+'use strict';
+var M = {
+  base: 'map_base',
+  /* 固定建築：一開始就有 */
+  /* 固定建築：一開始就有。圖檔 b_<名稱>_<等級>；up 是升到 Lv2 的工程代號；cabin 的等級跟著村子升格 */
+  fixed: {
+    cabin:   { n: '領主木屋',   x: 16, y: 36, w: 11, img: 'b_cabin', tier: 1 },
+    chief:   { n: '村長屋',     x: 28, y: 38, w: 10, img: 'b_chief', up: 'chief2' },
+    kitchen: { n: '大廚房',     x: 38, y: 40, w: 9,  img: 'b_kitchen', up: 'kitchen2' },
+    smith:   { n: '鐵匠鋪',     x: 62, y: 40, w: 9,  img: 'b_smith', up: 'smith2' },
+    leather: { n: '皮革工坊',   x: 71, y: 38, w: 8,  img: 'b_leather', up: 'leather2' },
+    hut:     { n: '獵人小屋',   x: 81, y: 33, w: 8,  img: 'b_hut', up: 'hut2' },
+    well:    { n: '水井',       x: 46, y: 68, w: 6,  img: 'b_well', up: 'well2' },
+    mill:    { n: '磨坊',       x: 56, y: 72, w: 8,  img: 'b_mill', up: 'mill2' },
+    sheep:   { n: '羊圈',       x: 37, y: 80, w: 9,  img: 'b_sheep', up: 'sheep2', job: 'sheep' },
+    egate:   { n: '東村口',     x: 95, y: 58, w: 8,  img: 'b_fence', up: 'fence2' },
+    wgate:   { n: '西村口',     x: 4,  y: 58, w: 7,  img: 'b_wgate', flat: 1 },
+    plaza:   { n: '村中心',     x: 50, y: 54, w: 6,  img: '' },
+    edge:    { n: '森林邊緣',   x: 92, y: 30, w: 8,  img: 'b_edge', flat: 1 },
+    mid:     { n: '森林中層',   x: 96, y: 13, w: 7,  img: 'b_mid', flat: 1 }
+  },
+  /* 只能蓋一座的建築的預留地（第一版只有 Lv1） */
+  unique: {
+    market:   { x: 12, y: 78, w: 10, img: 'b_market' },
+    herb:     { x: 45, y: 36, w: 8,  img: 'b_herb' },
+    barracks: { x: 77, y: 52, w: 10, img: 'b_barracks' },
+    tower:    { x: 88, y: 47, w: 5,  img: 'b_tower' }
+  },
+  /* 可以蓋多座的建築的地塊，照順序用；前面幾座先升 Lv2 */
+  lots: {
+    house:  { w: 7, img: 'b_house',  up: 'upHouse',  at: [[18, 17], [26, 16], [34, 16], [42, 16], [50, 17], [58, 19]] },
+    farm:   { w: 10, img: 'b_farm',  up: 'upFarm',   job: 'farm',   at: [[49, 93], [60, 93], [71, 93]] },
+    lumber: { w: 8, img: 'b_lumber', up: 'upLumber', job: 'lumber', at: [[68, 14], [77, 12], [86, 15]] },
+    quarry: { w: 8, img: 'b_quarry', up: 'upQuarry', job: 'quarry', at: [[84, 78], [92, 72], [93, 86]] }
+  },
+  /* 崗位所在地 → 地圖上的錨點 */
+  place: { '領主木屋': 'cabin', '村長屋': 'chief', '大廚房': 'kitchen', '鐵匠鋪': 'smith', '皮革工坊': 'leather', '南側磨坊': 'mill', '水井邊': 'well', '羊圈': 'sheep',
+    '森林邊緣': 'edge', '東村口': 'egate', '南側田地': 'farm:0', '大地家': 'house:0', '伐木場': 'lumber:0', '後山採石場': 'quarry:0', '村中心工地': 'site', '森林': 'mid', '養傷中': 'chief' }
+};
+G.HMMap = M;
+})(window);
+
+</script>
+<script>
+/* 黑木村 領主帳本 介面 ui.js */
+(function () {
+'use strict';
+var C = window.HMCore, UIVER = '2.7.0';
+var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
+var BUILD = window.HM_BUILD || 'dev';
+/* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
+function aitStore() {
+  var mem = {}, chat = '', timer = 0, K = { mode: 'aitai', onError: null, lastError: null };
+  function key() { return 'hm:c:' + chat; }
+  function flushNow() { timer = 0; if (!chat) return; AIT.storage.set(key(), JSON.stringify(mem)).then(function (r) { if (r && r.ok === false) { K.lastError = { msg: r.error || '存不進去' }; if (K.onError) K.onError(K.lastError); } }); }
+  K.get = function (k) { return k in mem ? mem[k] : null; };
+  K.set = function (k, v) { if (k.indexOf('bak.') === 0) k = 'bak'; mem[k] = String(v); if (!timer) timer = setTimeout(flushNow, 400); };
+  K.del = function (k) { delete mem[k]; if (!timer) timer = setTimeout(flushNow, 400); };
+  K.flush = function () { if (timer) { clearTimeout(timer); flushNow(); } };
+  K.ready = AIT.ready().then(function (info) {
+    K.info = info; chat = (info && info.chat && info.chat.id) || 'x';
+    return AIT.storage.get(key()).then(function (raw) {
+      try { if (raw) mem = JSON.parse(raw) || {}; } catch (e) { mem = {}; }
+      /* 只留最近 8 段對話的存檔 */
+      return AIT.storage.get('hm:idx').then(function (ix) {
+        var list = []; try { list = JSON.parse(ix) || []; } 

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<!-- heimu-panel aitai build 20261224-0030 -->
+<script>window.HM_BUILD='20261224-0030';</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>黑木村・領主帳本</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#14110d;--card:#1e1a14;--line:#3a3222;--tx:#e6dfd0;--mut:#9a9080;--gold:#d9b25c;--red:#d8664f;--grn:#8fb573}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+#app{height:100%;display:flex;flex-direction:column}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#4a4030;border-radius:4px}::-webkit-scrollbar-track{background:transparent}
+button{font:inherit;color:var(--tx);background:#2a241a;border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+button:disabled{opacity:.42;cursor:default}button.pri{background:#5a4420;border-color:var(--gold);color:#ffe9b8}button.warnb{border-color:var(--red);color:#ffc9bd}
+button small{display:block;font-size:11px;color:var(--mut)}button.sel{border-color:var(--gold);color:var(--gold)}
+select,input,textarea{font:inherit;color:var(--tx);background:#120f0b;border:1px solid var(--line);border-radius:8px;padding:7px 9px;max-width:100%}
+textarea{width:100%;resize:vertical}
+.top{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 12px;background:#1a1610;border-bottom:1px solid var(--line);font-size:13px}.top b{color:var(--gold)}.ap{color:var(--gold);letter-spacing:2px}
+.warn{color:var(--red)}.muted{color:var(--mut);font-size:13px}.err{background:#5a1f16;color:#ffd9d0;padding:8px 12px}
+.tabs{display:flex;gap:6px;padding:6px 10px;overflow-x:auto;border-bottom:1px solid var(--line)}.tabs button{white-space:nowrap;padding:6px 14px}
+.pg{flex:1;overflow-y:auto;padding:10px;min-height:0}.pg.full{display:flex;flex-direction:column;padding:0}
+.wide{flex:1;display:flex;min-height:0}.wide .col{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}.wide .col.pg{display:block;border-left:1px solid var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}.card h2,.card h3{margin:0 0 8px;color:var(--gold);font-size:16px}.card h2{font-size:20px}
+.card ul{margin:0;padding-left:20px}.miss li{color:#f0c9a0}
+.acts{display:flex;flex-wrap:wrap;gap:8px}.acts button{text-align:left}.grp{display:inline-flex;gap:6px;align-items:stretch}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.job{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed #2c261b;flex-wrap:wrap}.job:last-of-type{border-bottom:0}.jn{min-width:82px}.jn small{display:block;color:var(--mut);font-size:11px}
+.step{width:36px;height:36px;padding:0;font-size:18px}.job b{min-width:52px;text-align:center}
+.bld{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #2c261b}.bld small{color:var(--mut);margin-left:6px}
+.cls{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}.cls button{flex:1;min-width:110px;text-align:left}label{display:block;margin-top:10px}label input{display:block;margin-top:4px;width:220px}
+.story{flex:1;overflow-y:auto;padding:12px 14px;min-height:0}.story p{margin:0 0 10px}.story .d{border-left:3px solid var(--gold);padding-left:10px;color:#f3e6c4}
+.story .st{color:var(--gold);font-size:13px;margin:6px 0 8px}.story .me{margin:14px 0 8px auto;max-width:88%;background:#2f2718;border-radius:10px;padding:6px 10px;width:fit-content;color:#f0e2c0}
+.story .res{background:#1c2417;border:1px solid #34452a;color:#cfe3bd;border-radius:8px;padding:6px 10px;margin:0 0 10px;font-size:13px}.story .opt{display:block;margin:6px 0;text-align:left;width:100%}
+.say{display:flex;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:#1a1610}.say textarea{flex:1;resize:none}
+.mapwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:#1b2414}
+.map{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:linear-gradient(90deg,transparent 0 3%,#6b5334 3% 97%,transparent 97%) 0 57%/100% 3.2% no-repeat,radial-gradient(ellipse at 92% 18%,#1f3a1c 0 22%,transparent 23%),linear-gradient(#3f5a2c,#4a6632)}
+.mbase{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mb{position:absolute;transform:translate(-50%,-100%);background:none;border:0;padding:0;border-radius:8px;display:flex;flex-direction:column;align-items:center;cursor:pointer;min-height:0}
+.mb img{width:100%;display:block;filter:drop-shadow(0 3px 3px #0008)}
+.mb span{order:-1;font-size:11px;line-height:1.3;background:#000a;color:#f3e6c4;border-radius:6px;padding:0 5px;white-space:nowrap;margin-bottom:1px}
+@media (max-width:899px){.mapwrap{margin:6px 8px 0;overflow-x:auto;overflow-y:hidden}.map{min-width:480px;max-width:calc(46vh * 1.7778);margin:0 auto}}
+.wide .col.right{display:flex;flex-direction:column;border-left:1px solid var(--line);padding:8px 8px 0}.wide .col.right .pg{padding:8px 2px}
+.shead{display:flex;gap:12px;align-items:flex-start}.shead>div{flex:1;min-width:0}.simg{width:84px;flex:none;border-radius:10px;background:#0003}.simg.face{width:64px;aspect-ratio:1;object-fit:cover;border-radius:50%}
+.mbar{padding:0 8px}
+.wide .col:first-child{flex:0 0 38%}
+.mb.noimg::before,.mb.lot::before,.mb.spot::before{content:"";display:block;width:100%;aspect-ratio:4/3;border-radius:8px;background:#7a5d3a;border:2px solid #c9a56a;box-sizing:border-box}
+.mb.lot::before{background:#0003;border:2px dashed #e6dfd0aa}.mb.lot span{background:#2b3320;color:#dff0c8}
+.mb.spot::before{background:#0002;border:1px dashed #fff5;aspect-ratio:2/1}
+.mb.work.noimg::before{background:repeating-linear-gradient(45deg,#8a6a2c 0 6px,#5a4420 6px 12px)}
+.mb.on span,.mp.on i{background:var(--gold);color:#201808}.mb.on::before{border-color:var(--gold)}
+.mb.caravan.noimg::before{background:#8c3b2f;border-color:#f0b9a8}
+.mp{position:absolute;transform:translate(-50%,-100%);background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;width:3.6%;min-width:26px;cursor:pointer;z-index:2}
+.mp::before{content:"";display:block;width:70%;aspect-ratio:1;border-radius:50%;background:#e8c98a;border:2px solid #3a2a14;box-sizing:border-box}
+.mp img{position:absolute;top:0;left:0;width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;border:2px solid #3a2a14;box-sizing:border-box;background:#e8c98a}
+.mp:has(img)::before{width:100%}
+.mp i{font-style:normal;font-size:10px;line-height:1.25;background:#000a;color:#fff;border-radius:5px;padding:0 3px;white-space:nowrap;margin-top:1px}
+.mp.away{opacity:.55}.mp.hurt::before,.mp.hurt img{border-color:var(--red)}
+.mbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;font-size:13px}.good{color:var(--grn)}
+.sheet{position:relative}.sheet .x{position:absolute;right:8px;top:8px;padding:2px 9px}.sheet h3 small{color:var(--mut);font-weight:normal}
+.tut{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#2b3320;border-bottom:1px solid #46582f;color:#dff0c8;padding:8px 12px;font-size:13.5px}.tut button{white-space:nowrap;padding:4px 10px;font-size:12px}.tut.next{background:#262a35;border-bottom-color:#3c4560;color:#d5dcf0}.tut.next b{color:#e8c56a}
+.grp select{max-width:230px}
+.hrow{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}.bar{flex:1;min-width:90px;height:12px;background:#0f0c08;border:1px solid var(--line);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--grn)}.bar.ehp i{background:var(--red)}
+.hlog{background:#120f0b;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px;min-height:92px;color:#d8cfbd}
+.log{max-height:300px;overflow-y:auto;font-size:13px;color:#cfc6b4}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}.modal{background:var(--card);border:1px solid var(--gold);border-radius:12px;padding:16px;max-width:460px;width:100%}.modal h3{margin:0 0 8px;color:var(--gold)}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 14px;border-radius:18px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;z-index:20}#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="app"></div><div id="toast"></div>
+
+<script>
+/* 黑木村 v2 規則核心 core.js —— 一天一回合。瀏覽器掛 window.HMCore，Node 用 module.exports。
+ * 所有數字只在這裡；介面與 AI 都不自己算。 */
+(function (G) {
+'use strict';
+var VER = '2.3.1';
+var CFG = {
+  laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
+  jobs: {
+    farm:   { n: '農田',   slots: 2, per: 7,  res: 'food'  },
+    lumber: { n: '伐木場', slots: 2, per: 16, res: 'wood'  },
+    quarry: { n: '採石場', slots: 2, per: 8,  res: 'stone' },
+    sheep:  { n: '羊圈',   slots: 1, per: 2,  res: 'food'  }
+  },
+  gate: { pop: 26, housing: 28, def: 38, mil: 6, surplusDays: 3, surplus: 5, mats: 4, lump: { wood: 130, stone: 80 } },
+  immig: 0.5, slave: { food: 60, keep: 4 }, hideRate: 3,
+  raidFirst: 7, raidEvery: 5, raidStr: [14, 22, 30, 40, 50], raidWarn: 2, brace: 8
+};
+/* cost: [木, 石, 鐵, 工期(滿編天數)]；multi=可蓋多座；up=升級(只有一次) */
+var B = {
+  house:    { n: '房屋',         cost: [40, 10, 0, 2], multi: 1, max: 6, eff: '住房 +4' },
+  farm:     { n: '農田',         cost: [20, 0, 0, 1],  multi: 1, max: 3, eff: '工位 +2' },
+  lumber:   { n: '伐木場',       cost: [30, 10, 0, 1], multi: 1, max: 3, eff: '工位 +2' },
+  quarry:   { n: '採石場',       cost: [30, 0, 0, 1],  multi: 1, max: 3, eff: '工位 +2' },
+  upHouse:  { n: '房屋 Lv2',     cost: [25, 15, 0, 1], up: 'house',  eff: '一座房屋住 4→6 人' },
+  upFarm:   { n: '農田 Lv2',     cost: [20, 5, 0, 1],  up: 'farm',   eff: '一座農田每天糧 7→9' },
+  upLumber: { n: '伐木場 Lv2',   cost: [15, 10, 2, 1], up: 'lumber', eff: '一座伐木場每天木 16→20' },
+  upQuarry: { n: '採石場 Lv2',   cost: [30, 0, 2, 1],  up: 'quarry', eff: '一座採石場每天石 8→10' },
+  well2:    { n: '水井 Lv2',     cost: [40, 30, 0, 2], eff: '人口容量 24→60' },
+  chief2:   { n: '村長屋 Lv2',   cost: [70, 40, 4, 3], eff: '流民來訪機率提高' },
+  hut2:     { n: '獵人小屋 Lv2', cost: [40, 10, 5, 2], eff: '開放中層出獵、毛皮 +2' },
+  fence2:   { n: '柵欄 Lv2',     cost: [50, 10, 6, 2], eff: '防禦 10→18' },
+  smith2:   { n: '鐵匠鋪 Lv2',   cost: [40, 20, 6, 2], eff: '之後開工的工期 −1 天（最少 1 天）' },
+  kitchen2: { n: '大廚房 Lv2',   cost: [40, 15, 0, 2], eff: '每天口糧消耗 −10%' },
+  leather2: { n: '皮革工坊 Lv2', cost: [30, 10, 2, 2], eff: '毛皮 2 張就能跟商隊換鐵 1（原本 3 張）' },
+  mill2:    { n: '磨坊 Lv2',     cost: [50, 20, 2, 2], eff: '每座有人的農田每天多 2 糧' },
+  sheep2:   { n: '羊圈 Lv2',     cost: [30, 0, 0, 1],  eff: '羊圈工位 1→2' },
+  market:   { n: '市集',         cost: [70, 30, 5, 3], eff: '商隊每 3 天來、可買 2 人' },
+  tower:    { n: '瞭望塔',       cost: [60, 30, 0, 3], eff: '防禦 +10、提前 3 天預警並看得到強度' },
+  barracks: { n: '兵營',         cost: [60, 40, 5, 3], eff: '民兵上限 3→10' },
+  herb:     { n: '草藥屋',       cost: [50, 20, 0, 2], eff: '受傷休養 −1 天' }
+};
+var PER2 = { farm: 9, lumber: 20, quarry: 10 }, HOUSE = [4, 6];
+/* 領班 18 位（全部成年）：posts[0] 是預設崗位 */
+var FOREMEN = [
+  { id: 'otto',    n: '奧爾托',   role: '村長兼會計',     posts: ['office'] },
+  { id: 'lilith',  n: '莉莉絲',   role: '鐵匠學徒、侍女', posts: ['maid', 'build'] },
+  { id: 'alicia',  n: '艾莉西亞', role: '獵人',           posts: ['hunt', 'guard'] },
+  { id: 'baron',   n: '巴隆',     role: '鐵匠',           posts: ['smith', 'build'] },
+  { id: 'martha',  n: '瑪莎',     role: '廚娘',           posts: ['kitchen'] },
+  { id: 'pierre',  n: '皮埃爾',   role: '皮革匠',         posts: ['leather'] },
+  { id: 'huey',    n: '修伊',     role: '木匠',           posts: ['build', 'mill'] },
+  { id: 'lucy',    n: '露西',     role: '編織工',         posts: ['weave'] },
+  { id: 'toby',    n: '托比',     role: '牧羊人',         posts: ['sheep'] },
+  { id: 'anna',    n: '安娜',     role: '採集女工',       posts: ['gather', 'farm'] },
+  { id: 'hans',    n: '漢斯',     role: '老農夫',         posts: ['farm'] },
+  { id: 'grete',   n: '格蕾特',   role: '農婦',           posts: ['farm', 'pickle'] },
+  { id: 'dick',    n: '迪克',     role: '民兵隊長',       posts: ['captain', 'farm'] },
+  { id: 'jenny',   n: '珍妮',     role: '農婦（有孕）',   posts: ['home'] },
+  { id: 'sam',     n: '山姆',     role: '樵夫、民兵',     posts: ['lumber', 'guard'] },
+  { id: 'franz',   n: '弗朗茨',   role: '採石匠',         posts: ['quarry', 'build'] },
+  { id: 'kath',    n: '凱瑟琳',   role: '洗衣婦、雜工',   posts: ['chores'] },
+  { id: 'franz2',  n: '小弗朗茨', role: '採石學徒',       posts: ['quarry', 'build'] }
+];
+var POSTS = {
+  office:  { n: '處理村務',   place: '村長屋',     eff: '流民來訪機率 +20%' },
+  maid:    { n: '照料領主',   place: '領主木屋',   eff: '領主受傷多恢復 1 天' },
+  build:   { n: '工地領班',   place: '村中心工地', eff: '一件工程每天多推進半天' },
+  kitchen: { n: '掌廚',       place: '大廚房',     eff: '糧食消耗 −5%' },
+  pickle:  { n: '醃菜存糧',   place: '大廚房',     eff: '糧食消耗 −3%' },
+  smith:   { n: '打鐵修具',   place: '鐵匠鋪',     eff: '木柴、石頭產出 +10%' },
+  leather: { n: '鞣皮縫甲',   place: '皮革工坊',   eff: '防禦 +2' },
+  mill:    { n: '維護磨坊',   place: '南側磨坊',   eff: '農田總產出 +5%' },
+  weave:   { n: '編織器皿',   place: '水井邊',     eff: '商隊來時多換到鐵 2' },
+  sheep:   { n: '顧羊圈',     place: '羊圈',       eff: '羊圈產出加倍' },
+  gather:  { n: '採集野菜',   place: '森林邊緣',   eff: '每天糧食 +3' },
+  farm:    { n: '農田領班',   place: '南側田地',   eff: '一座農田產出 +25%' },
+  captain: { n: '帶民兵巡守', place: '東村口',     eff: '防禦 +4' },
+  guard:   { n: '守東村口',   place: '東村口',     eff: '防禦 +4' },
+  home:    { n: '在家休養',   place: '大地家',     eff: '沒有加成' },
+  lumber:  { n: '伐木場領班', place: '伐木場',     eff: '一座伐木場產出 +25%' },
+  quarry:  { n: '採石場領班', place: '後山採石場', eff: '一座採石場產出 +25%' },
+  chores:  { n: '後勤雜務',   place: '水井邊',     eff: '可派人手 +1' },
+  hunt:    { n: '帶隊出獵',   place: '森林',       eff: '每天自動出獵（平均糧食 +7）', away: 1 }
+};
+var CLASSES = { warrior: { n: '戰士', d: '出獵每打到一隻糧食 +2，最不容易受傷' }, mage: { n: '法師', d: '出獵比較容易帶回魔獸素材，但也比較容易受傷' }, priest: { n: '牧師', d: '輕傷有一半機會自己治好；艾莉西亞休養少 1 天' } };
+var TIER = ['村', '聚落'];
+/* ---------- 出獵資料 ---------- */
+var HUNT = { encounters: { edge: 1, mid: 2 }, ap: { edge: 1, mid: 2 } };
+var ENEMY = {
+  edge: [
+    { id: 'deer', n: '鹿',     hp: 10, atk: 0, flee: 3, food: 10, hide: 1 },
+    { id: 'hare', n: '野兔群', hp: 6,  atk: 0, flee: 2, food: 6,  hide: 0 },
+    { id: 'boar', n: '野豬',   hp: 14, atk: 3, food: 11, hide: 0 },
+    { id: 'wolf', n: '灰狼',   hp: 11, atk: 4, food: 5,  hide: 2 }
+  ],
+  mid: [
+    { id: 'iboar', n: '鐵鬃野豬', hp: 20, atk: 4, food: 11, hide: 1, mat: 0.25 },
+    { id: 'swolf', n: '影狼',     hp: 15, atk: 5, food: 6,  hide: 2, mat: 0.5 },
+    { id: 'bear',  n: '角熊',     hp: 26, atk: 7, food: 15, hide: 2, mat: 0.6 }
+  ]
+};
+/* ---------- 巡視事件卡 ---------- */
+var CARDS = [
+  { id: 'tree', place: '森林邊緣', t: '夜裡的風吹倒了一棵老橡樹，橫在獵徑上。', o: [
+    { n: '拖回村裡當建材', r: '木柴 +18', fx: { wood: 18 } },
+    { n: '請巴隆挑硬木做成矛桿', r: '接下來 5 天防禦 +3', fx: { buff: [3, 5] } }] },
+  { id: 'rats', place: '南側田地', t: '糧倉角落被田鼠啃出一個洞，幾袋麥子撒了一地。', o: [
+    { n: '花木柴做捕鼠籠，把糧搶救回來', r: '木柴 −8，糧食 +10', fx: { wood: -8, food: 10 } },
+    { n: '把被啃過的挑出來餵羊', r: '糧食 −4，毛皮 +2', fx: { food: -4, hide: 2 } }] },
+  { id: 'mason', place: '西村口', t: '一個背著鑿子的流浪石匠在村口歇腳，問能不能換頓飯。', o: [
+    { n: '請他吃飯，換他指點採石的門道', r: '糧食 −6，石頭 +15', fx: { food: -6, stone: 15 } },
+    { n: '勸他留下來', r: '糧食 −10，人口 +1（要有住房空位）', fx: { food: -10, pop: 1 } }] },
+  { id: 'fence', place: '東村口', t: '柵欄有一段樁腳鬆了，用手一推就晃。', o: [
+    { n: '拿木柴當場補牢', r: '木柴 −15，接下來 5 天防禦 +4', fx: { wood: -15, buff: [4, 5] } },
+    { n: '先記著，料留給工地', r: '接下來 5 天防禦 −3', fx: { buff: [-3, 5] } }] },
+  { id: 'well', place: '南側田地', t: '水井打上來的水有點混，井底大概積了泥。', o: [
+    { n: '用石頭重砌井壁、把泥淘乾淨', r: '石頭 −8', fx: { stone: -8 } },
+    { n: '先撐著，大家把水煮開再喝', r: '明天安娜鬧肚子，休養 1 天', fx: { sick: ['anna', 1] } }] },
+  { id: 'cellar', place: '大廚房', t: '瑪莎搬開一堆舊木桶，發現底下有個沒人記得的地窖。', o: [
+    { n: '清出來收進公倉', r: '糧食 +8，鐵 +2', fx: { food: 8, iron: 2 } },
+    { n: '分給各家，讓大家記得領主的好', r: '糧食 +2；有住房空位的話，消息傳出去會多來一個人', fx: { food: 2, pop: 1 } }] }
+];
+
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function hash(str) { var h = 5381; for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return h >>> 0; }
+function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function roll(S, tag) { return rng(hash(S.seed + '|' + S.day + '|' + tag + '|' + S.ap))(); }
+function R(x) { return Math.round(x); }
+
+function newGame(seed, lord) {
+  var S = {
+    v: 2, ver: VER, seed: String(seed || Date.now()), day: 1, ap: CFG.ap, tier: 0, pop: 18, mil: 3,
+    lord: { name: (lord && lord.name) || '領主', cls: (lord && lord.cls) || 'warrior', hurt: 0 },
+    res: { food: 60, wood: 50, stone: 20, iron: 0, hide: 0, mats: 0 },
+    b: { house: 5, farm: 2, lumber: 2, quarry: 2 }, lv: { house: 0, farm: 0, lumber: 0, quarry: 0 }, has: {}, q: [],
+    assign: { farm: 0, lumber: 0, quarry: 0, sheep: 0, build: 0 },
+    post: {}, hurt: {}, run: 0, trades: 0, net: 0, caravan: null, braced: false, overseen: {}, hunted: 0,
+    stats: { raids: 0, lost: 0, bought: 0, hunts: 0 }, tut: 0, hunt: null, card: null, deck: [], buff: { def: 0, days: 0 }, log: [], pending: [], place: '領主木屋', ended: false, convId: ''
+  };
+  FOREMEN.forEach(function (f) { S.post[f.id] = f.posts[0]; });
+  autoAssign(S);
+  S.log.push('第 1 天：你接下黑木村。人口 18，其中可派工 ' + labor(S) + ' 人。');
+  return S;
+}
+
+/* ---------- 衍生數值 ---------- */
+function migrate(S) { /* 舊存檔補欄位；崗位不合新名單的改回預設 */
+  S.post = S.post || {}; S.hurt = S.hurt || {}; S.buff = S.buff || { def: 0, days: 0 }; S.deck = S.deck || []; if (S.tut === undefined) S.tut = -1;
+  FOREMEN.forEach(function (f) { if (f.posts.indexOf(S.post[f.id]) < 0) S.post[f.id] = f.posts[0]; });
+  Object.keys(S.post).forEach(function (k) { if (!FOREMEN.some(function (f) { return f.id === k; })) delete S.post[k]; });
+  S.stats = S.stats || {}; S.lv = S.lv || { house: 0, farm: 0, lumber: 0, quarry: 0 }; S.hunt = null; clampAssign(S); return S;
+}
+function lv2(S, k) { return Math.min((S.lv && S.lv[k]) || 0, S.b[k] || 0); }
+function housing(S) { return (S.b.house - lv2(S, 'house')) * HOUSE[0] + lv2(S, 'house') * HOUSE[1]; }
+function wellCap(S) { return S.has.well2 ? 60 : 24; }
+function popCap(S) { return Math.min(housing(S), wellCap(S)); }
+function milCap(S) { return S.has.barracks ? 10 : 3; }
+function labor(S) { return Math.max(0, Math.floor(S.pop * CFG.laborRate) - S.mil + nPost(S, 'chores')); }
+function onPost(S, id, p) { return S.post[id] === p && !(S.hurt[id] > 0); }
+function nPost(S, p) { return FOREMEN.filter(function (f) { return onPost(S, f.id, p); }).length; }
+function anyPost(S, p) { return nPost(S, p) > 0; }
+function defense(S, withBrace) {
+  return (S.has.fence2 ? 18 : 10) + (S.has.tower ? 10 : 0) + S.mil * 3 + nPost(S, 'guard') * 4 + nPost(S, 'captain') * 4 + nPost(S, 'leather') * 2 + (withBrace && S.braced ? CFG.brace : 0) + (S.buff && S.buff.days > 0 ? S.buff.def : 0);
+}
+function slots(S, job) { return job === 'sheep' ? (S.has.sheep2 ? 2 : 1) : S.b[job] * CFG.jobs[job].slots; }
+function used(S) { var a = S.assign; return a.farm + a.lumber + a.quarry + a.sheep + a.build; }
+function idle(S) { return labor(S) - used(S); }
+function buildNeed(S) { return S.q.length * CFG.buildCrew; }
+function production(S) {
+  var a = S.assign, J = CFG.jobs, tool = anyPost(S, 'smith') ? 1.1 : 1;
+  function job(k) { var bl = a[k] / 2, hi = Math.min(bl, lv2(S, k)), full = hi * PER2[k] + (bl - hi) * J[k].per, staffed = Math.floor(bl); return full + Math.min(nPost(S, k), staffed) * J[k].per * 0.25; } /* 人先排進 Lv2 的那幾座 */
+  var farm = job('farm') * (1.1 + nPost(S, 'mill') * 0.05) + (S.has.mill2 ? Math.ceil(a.farm / 2) * 2 : 0); /* 磨坊 Lv1 +10%，有人維護再 +5%；Lv2 每座有人的農田 +2 */
+  var sheep = a.sheep * J.sheep.per * (anyPost(S, 'sheep') ? 2 : 1), gather = nPost(S, 'gather') * 3;
+  var eat = S.pop * (1 - nPost(S, 'kitchen') * 0.05 - nPost(S, 'pickle') * 0.03) * (S.has.kitchen2 ? 0.9 : 1);
+  return { food: farm + sheep + gather, eat: eat, wood: job('lumber') * tool, stone: job('quarry') * tool,
+    hide: (a.sheep ? 1 : 0) + (S.has.hut2 && anyPost(S, 'hunt') ? 2 : 0), huntAvg: anyPost(S, 'hunt') ? 7 : 0 };
+}
+function planNet(S) { var p = production(S); return p.food + p.huntAvg - p.eat; }
+function raidIndex(day) { if (day < CFG.raidFirst || (day - CFG.raidFirst) % CFG.raidEvery) return -1; return (day - CFG.raidFirst) / CFG.raidEvery; }
+function raidStrength(i) { var t = CFG.raidStr; return i < t.length ? t[i] : t[t.length - 1] + (i - t.length + 1) * 10; }
+function nextRaid(S) { for (var d = S.day; d < S.day + 40; d++) { var i = raidIndex(d); if (i >= 0) return { day: d, str: raidStrength(i), in: d - S.day }; } return null; }
+function raidForecast(S) {
+  var r = nextRaid(S); if (!r) return null; var warn = S.has.tower ? 3 : CFG.raidWarn;
+  if (r.in > warn) return { known: false };
+  return { known: true, day: r.day, in: r.in, str: S.has.tower ? r.str : null, need: S.has.tower ? Math.ceil(r.str * 1.2) : null };
+}
+function caravanDay(S, day) { return S.has.market ? day % 3 === 0 : day % 5 === 3; }
+
+/* ---------- 派工 ---------- */
+function clampAssign(S) {
+  var a = S.assign, order = ['build', 'quarry', 'lumber', 'sheep', 'farm'];
+  ['farm', 'lumber', 'quarry', 'sheep'].forEach(function (j) { a[j] = Math.max(0, Math.min(a[j], slots(S, j))); });
+  a.build = Math.max(0, Math.min(a.build, buildNeed(S)));
+  var over = used(S) - labor(S), i = 0;
+  while (over > 0 && i < order.length) { var t = Math.min(a[order[i]], over); a[order[i]] -= t; over -= t; i++; }
+}
+function setAssign(S, job, n) {
+  if (!(job in S.assign)) return { err: '沒有這個崗位' };
+  var cap = job === 'build' ? buildNeed(S) : slots(S, job), cur = S.assign[job];
+  n = Math.max(0, Math.min(n, cap));
+  if (n > cur && n - cur > idle(S)) n = cur + Math.max(0, idle(S));
+  S.assign[job] = n; return { ok: true, n: n };
+}
+function autoAssign(S) {
+  var a = S.assign, L = labor(S); a.farm = a.lumber = a.quarry = a.sheep = a.build = 0;
+  while (a.farm < Math.min(slots(S, 'farm'), L) && planNet(S) < CFG.gate.surplus + 1) a.farm++;
+  L -= a.farm;
+  a.build = Math.min(buildNeed(S), L); L -= a.build;
+  while (L > 0) {
+    var lf = slots(S, 'lumber') - a.lumber, qf = slots(S, 'quarry') - a.quarry;
+    if (lf <= 0 && qf <= 0) break;
+    if ((S.res.wood / 16 <= S.res.stone / 8 && lf > 0) || qf <= 0) a.lumber++; else a.quarry++; L--;
+  }
+  if (L > 0 && !a.sheep) { a.sheep = 1; L--; }
+}
+function setPost(S, id, p) {
+  var f = FOREMEN.filter(function (x) { return x.id === id; })[0];
+  if (!f || f.posts.indexOf(p) < 0) return { err: '這個人不能派去那裡' };
+  S.post[id] = p; return { ok: true };
+}
+
+/* ---------- 建造 ---------- */
+function count(S, k) { return (S.b[k] || 0) + S.q.filter(function (x) { return x.k === k; }).length; }
+function buildCheck(S, k) {
+  var d = B[k]; if (!d) return { err: '沒有這種建築' };
+  if (d.multi) { if (count(S, k) >= d.max) return { err: d.n + '的地已經用完（最多 ' + d.max + ' 座），改用升級' }; }
+  else if (d.up) { if (lv2(S, d.up) + S.q.filter(function (x) { return x.k === k; }).length >= (S.b[d.up] || 0)) return { err: '每一座' + B[d.up].n + '都已經是 Lv2 或正在升級' }; }
+  else if (S.has[k] || S.q.some(function (x) { return x.k === k; })) return { err: d.n + (S.has[k] ? '已經有了' : '正在蓋') };
+  if (S.q.length >= CFG.queue) return { err: '同時只能進行 ' + CFG.queue + ' 件工程' };
+  var c = d.cost, r = S.res;
+  if (r.wood < c[0] || r.stone < c[1] || r.iron < c[2]) return { err: '資源不足（需要 ' + costText(c) + '）' };
+  return { ok: true };
+}
+function startBuild(S, k) {
+  var c = buildCheck(S, k); if (!c.ok) return c; var d = B[k];
+  S.res.wood -= d.cost[0]; S.res.stone -= d.cost[1]; S.res.iron -= d.cost[2];
+  S.q.push({ k: k, left: Math.max(1, d.cost[3] - (S.has.smith2 ? 1 : 0)), id: S.day + '-' + S.q.length + '-' + k });
+  var free = Math.min(CFG.buildCrew, idle(S)), moved = [];
+  while (free + moved.length < CFG.buildCrew) { /* 人手都排滿了：從伐木場、採石場人多的那邊調人到工地 */
+    var fr

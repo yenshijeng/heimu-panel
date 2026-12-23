@@ -57,6 +57,7 @@ ok(C.dayEndMessage(S, rep).indexOf('【日結】') === 0, '日結訊息');
   T.lv = { house: 6, farm: 0, lumber: 0, quarry: 0 }; ok(C.buildCheck(T, 'upHouse').err, '全部 Lv2 後不能再升');
   ok(C.migrate({ v: 2, b: { house: 5, farm: 2, lumber: 2, quarry: 2 }, has: {}, q: [], assign: { farm: 0, lumber: 0, quarry: 0, sheep: 0, build: 0 }, pop: 18, mil: 3, res: {}, post: {}, hurt: {} }).lv.house === 0, '舊存檔補等級欄位');
 })();
+var maxCode = 0;
 // 6. 確定性：同種子同操作結果相同
 function play(seed, verbose, smart) {
   var S = C.newGame(seed, { cls: 'warrior' }), done = 0;
@@ -76,6 +77,9 @@ function play(seed, verbose, smart) {
     if (S.q.length && S.ap) C.act(S, { k: 'oversee', i: 0 });
     while (S.ap > 0) { var z = S.has.hut2 && S.ap >= 2 && S.res.mats < 4 ? 'mid' : 'edge'; if (huntBot(S, z).err) break; }
     inv(S, seed + ' d' + d);
+    var code = C.packSave(S), T2 = C.unpackSave(code); maxCode = Math.max(maxCode, code.length);
+    ok(T2 && C.packSave(T2) === code, '存檔碼來回一致 ' + seed + ' d' + d); if (T2 && C.packSave(T2) !== code && !global.__shown) { global.__shown = 1; console.log(code); console.log(C.packSave(T2)); }
+    if (T2) { var e1 = C.clone(S), e2 = C.clone(T2); C.endDay(e1); C.endDay(e2); ok(['food', 'wood', 'stone', 'iron', 'hide', 'mats'].every(function (k) { return Math.abs(e1.res[k] - e2.res[k]) < 0.2; }) && e1.pop === e2.pop && e1.day === e2.day && e1.mil === e2.mil && C.defense(e1) === C.defense(e2) && e1.q.length === e2.q.length, '重建後跑一天結果相同 ' + seed + ' d' + d); }
     if (!C.gateMiss(S).length) { var pr = C.act(S, { k: 'promote' }); ok(pr.ok, '升格應成功'); done = d; break; }
     C.endDay(S);
     if (verbose && d % 5 === 0) console.log(' d' + d, 'pop', S.pop + '/' + C.popCap(S), 'res', JSON.stringify(S.res, function (k, v) { return typeof v === 'number' ? Math.round(v) : v; }), 'def', C.defense(S), 'miss', C.gateMiss(S).join(' '));
@@ -91,5 +95,7 @@ ok(days[50] >= 16 && days[50] <= 26, '中位數應在 16～26 天，實際 ' + d
 ok(days[99] < 99, '全部都要能升格');
 var d2 = []; for (var i3 = 0; i3 < 100; i3++) d2.push(play('s' + i3, false, true).day || 99); d2.sort(function (x, y) { return x - y; });
 console.log('會用升級的機器人：中位 ' + d2[50] + '、最早 ' + d2[0] + '、最晚 ' + d2[99]);
+console.log('存檔碼最長 ' + maxCode + ' 字'); ok(maxCode < 420, '存檔碼要短');
+ok(C.unpackSave('壞掉') === null && C.unpackSave('[2,1]') === null, '壞的存檔碼不會當掉');
 if (process.argv[2]) play(process.argv[2], true);
 console.log(pass + ' 通過，' + fail + ' 失敗'); process.exit(fail ? 1 : 0);

@@ -14,7 +14,7 @@
     ready: function () { return P({ api: 1, card: { id: 'c1', name: 'x' }, chat: { id: chat }, user: { name: '測' }, theme: 'dark', mobile: /[?&]m=1/.test(location.search) }); },
     on: function (e, f) { (h[e] = h[e] || []).push(f); if (e === 'messages') setTimeout(function () { f({ items: items, reason: 'init' }); }, 0); },
     send: function (o) { if (window.__fake.failNext) { window.__fake.failNext = false; return P({ ok: false, error: 'busy' }); }
-      return P(bs ? bs(o.text) : null).then(function (att) { window.__fake.sent.push({ text: o.text, att: att }); items.push({ id: 'u' + (++n), role: 'user', content: o.text }); emit('generating', { on: true }); if (att) emit('attached'); return { ok: true }; }); },
+      return P(bs ? bs(o.text) : null).then(function (att) { window.__fake.sent.push({ text: o.text, att: att }); items.push({ id: 'u' + (++n), role: 'user', content: o.text + (att ? '\n<panel-data>\n' + att + '\n</panel-data>' : '') }); emit('generating', { on: true }); if (att) emit('attached'); return { ok: true }; }); },
     attach: function () {}, beforeSend: function (f) { bs = f; }, open: function () {}, close: function () { window.__fake.closed = (window.__fake.closed || 0) + 1; }, badge: function (b) { window.__fake.badge = b; },
     assetUrl: function (nm) { return ''; },
     storage: { get: function (k) { return P(k in st ? st[k] : null); }, set: function (k, v) { st[k] = String(v); localStorage.setItem('__fake', JSON.stringify(st)); return P({ ok: true }); },

@@ -67,8 +67,16 @@ try:
         chk(pg.evaluate('__hm.S.lv.house') == 1 and '房屋 Lv2' in pg.locator('[data-s="l:house:0"]').inner_text() and pg.evaluate('__hm.C.housing(__hm.S)') == 26, 'T26 完工後第一座變 Lv2、住房 26')
         pg.click('[data-a=tab][data-k=build]'); chk('鐵匠鋪 Lv2' in pg.locator('.pg').inner_text() and '磨坊 Lv2' in pg.locator('.pg').inner_text(), 'T27 建造頁列出新升級')
         pg.click('[data-a=tab][data-k=more]'); chk('送出後回到對話' not in pg.locator('.pg').inner_text() and '含附加資料' in pg.locator('.pg').inner_text(), 'T28 紀錄頁')
+        lastAtt = pg.evaluate('__fake.sent')[-1]['att']
         time.sleep(0.6); ks = pg.evaluate('Object.keys(__fake.st)'); chk('hm:c:chatA' in ks and 'hm:idx' in ks and len(ks) == 2, 'T29 存檔鍵：' + ','.join(ks))
         pg.reload(); pg.wait_for_function('window.__hm && window.__hm.S'); chk(pg.evaluate('__hm.S.day') == 4 and pg.evaluate('__hm.S.lv.house') == 1, 'T30 重新整理後進度還在')
+        # 面板存檔不見：從對話裡的存檔碼重建
+        chk('【存檔】[1,' in lastAtt and len(lastAtt.split('\n')[0]) < 300, 'T30b 每則訊息帶一行短存檔碼')
+        pg.evaluate("delete __fake.st['hm:c:chatA']; localStorage.setItem('__fake', JSON.stringify(__fake.st))"); pg.reload(); pg.wait_for_function('window.__hm && window.__hm.S', timeout=8000)
+        chk(pg.evaluate('__hm.S.day') == 4 and pg.evaluate('__hm.S.lv.house') == 1 and pg.evaluate('__hm.S.lord.name') == '阿測', 'T30c 存檔不見時從對話重建')
+        pg.click('[data-a=tab][data-k=more]'); pg.click('[data-a=newgame]'); pg.click('[data-a=modal][data-i="0"]'); time.sleep(0.3); pg.evaluate("__fake.reply('（旁白）')"); time.sleep(0.3)
+        chk(pg.evaluate('!__hm.S') and pg.locator('[data-a=start]').count() == 1, 'T30d 自己按重新開始不會被對話拉回來')
+        pg.evaluate("__hm.KS.del('fresh'); __hm.KS.flush && __hm.KS.flush()"); time.sleep(0.6); pg.reload(); pg.wait_for_function('window.__hm && window.__hm.S', timeout=8000); time.sleep(0.6)
         pg.goto(U + '?chat=chatB'); pg.wait_for_selector('[data-a=carry]'); chk(pg.evaluate('!__hm.S'), 'T31 另一段對話是新的一局'); pg.click('[data-a=carry]'); pg.wait_for_function('window.__hm && window.__hm.S'); time.sleep(0.3)
         chk(pg.evaluate('__hm.S.lord.name') == '阿測' and pg.evaluate('__fake.sent')[-1]['text'].startswith('【接續進度】') and not pg.evaluate('__fake.closed || 0'), 'T32 帶別段對話的進度、面板不自動收起')
         chk(not reqs, 'T33 不對外連線：' + '|'.join(reqs[:3])); chk(not errs, 'T 無錯誤：' + '|'.join(errs[:3]))

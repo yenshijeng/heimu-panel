@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<!-- heimu-panel aitai build 20261224-0021 -->
-<script>window.HM_BUILD='20261224-0021';</script>
+<!-- heimu-panel aitai build 20261224-0030 -->
+<script>window.HM_BUILD='20261224-0030';</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>黑木村・領主帳本</title>
@@ -76,7 +76,7 @@ textarea{width:100%;resize:vertical}
  * 所有數字只在這裡；介面與 AI 都不自己算。 */
 (function (G) {
 'use strict';
-var VER = '2.3.0';
+var VER = '2.3.1';
 var CFG = {
   laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
   jobs: {
@@ -509,6 +509,34 @@ function endDay(S) {
   return rep;
 }
 
+/* ---------- 存檔碼：很短的一行，附在每則玩家訊息後面；面板的存檔不見時可以從對話讀回來 ---------- */
+var HASKEYS = ['well2', 'chief2', 'hut2', 'fence2', 'smith2', 'kitchen2', 'leather2', 'mill2', 'sheep2', 'market', 'tower', 'barracks', 'herb'], RESKEYS = ['food', 'wood', 'stone', 'iron', 'hide', 'mats'], MULTI = ['house', 'farm', 'lumber', 'quarry'], JOBS = ['farm', 'lumber', 'quarry', 'sheep', 'build'], CLS = ['warrior', 'mage', 'priest'], BKEYS = Object.keys(B);
+function packSave(S) {
+  var mask = 0; HASKEYS.forEach(function (k, i) { if (S.has[k]) mask |= 1 << i; });
+  return JSON.stringify([1, S.seq || 0, S.seed, S.day, S.ap, S.tier, S.pop, S.mil, S.lord.name, CLS.indexOf(S.lord.cls), S.lord.hurt,
+    RESKEYS.map(function (k) { return Math.round(S.res[k] * 10); }), MULTI.map(function (k) { return S.b[k] || 0; }), MULTI.map(function (k) { return lv2(S, k); }), mask,
+    S.q.map(function (x) { return [BKEYS.indexOf(x.k), Math.round(x.left * 2), x.id, S.overseen[x.id] ? 1 : 0]; }), JOBS.map(function (k) { return S.assign[k] || 0; }),
+    FOREMEN.map(function (f) { return Math.max(0, f.posts.indexOf(S.post[f.id])); }).join(''), FOREMEN.map(function (f) { return Math.min(9, S.hurt[f.id] || 0); }).join(''),
+    S.run, S.trades, Math.round((S.net || 0) * 10), S.caravan ? [S.caravan.offer, S.caravan.bought, S.caravan.met ? 1 : 0] : 0, S.braced ? 1 : 0, S.hunted || 0,
+    [S.stats.raids || 0, S.stats.lost || 0, S.stats.bought || 0, S.stats.hunts || 0], S.tut, S.card || 0, (S.deck || []).join(','), [S.buff.def || 0, S.buff.days || 0], S.place]);
+}
+function unpackSave(code) {
+  var a; try { a = typeof code === 'string' ? JSON.parse(code) : code; } catch (e) { return null; }
+  if (!Array.isArray(a) || a[0] !== 1 || a.length < 31) return null;
+  var S = newGame(a[2], { name: String(a[8]).slice(0, 12), cls: CLS[a[9]] || 'warrior' }), i = 0;
+  S.seq = a[1] | 0; S.day = a[3] | 0; S.ap = a[4] | 0; S.tier = a[5] ? 1 : 0; S.pop = a[6] | 0; S.mil = a[7] | 0; S.lord.hurt = a[10] | 0;
+  RESKEYS.forEach(function (k, j) { S.res[k] = Math.max(0, (a[11][j] || 0) / 10); }); S.res.mats = Math.round(S.res.mats); S.res.hide = Math.round(S.res.hide);
+  MULTI.forEach(function (k, j) { S.b[k] = Math.max(0, Math.min(B[k].max, a[12][j] | 0)); S.lv[k] = Math.max(0, Math.min(S.b[k], a[13][j] | 0)); });
+  S.has = {}; HASKEYS.forEach(function (k, j) { if (a[14] & (1 << j)) S.has[k] = 1; });
+  S.q = []; S.overseen = {}; (a[15] || []).slice(0, CFG.queue).forEach(function (x) { var k = BKEYS[x[0]]; if (!k) return; S.q.push({ k: k, left: Math.max(0, x[1] / 2), id: String(x[2]) }); if (x[3]) S.overseen[String(x[2])] = 1; });
+  JOBS.forEach(function (k, j) { S.assign[k] = Math.max(0, a[16][j] | 0); });
+  FOREMEN.forEach(function (f, j) { S.post[f.id] = f.posts[+String(a[17]).charAt(j)] || f.posts[0]; var h = +String(a[18]).charAt(j) || 0; if (h) S.hurt[f.id] = h; else delete S.hurt[f.id]; });
+  S.run = a[19] | 0; S.trades = a[20] | 0; S.net = (a[21] || 0) / 10; S.caravan = a[22] ? { offer: a[22][0] | 0, bought: a[22][1] | 0, met: !!a[22][2] } : null; S.braced = !!a[23]; S.hunted = a[24] | 0;
+  S.stats = { raids: a[25][0] | 0, lost: a[25][1] | 0, bought: a[25][2] | 0, hunts: a[25][3] | 0 }; S.tut = a[26] | 0; S.card = a[27] && cardById(a[27]) ? a[27] : null;
+  S.deck = a[28] ? String(a[28]).split(',').filter(function (c) { return cardById(c); }) : []; S.buff = { def: a[29][0] | 0, days: a[29][1] | 0 }; S.place = String(a[30]).slice(0, 12);
+  S.log = ['第 ' + S.day + ' 天：帳本從對話紀錄重建。']; S.pending = []; clampAssign(S); return S;
+}
+
 /* ---------- 給 AI 的狀態區塊 ---------- */
 function stateBlock(S, opt) {
   opt = opt || {}; var r = S.res, pr = presence(S, S.place), fc = raidForecast(S), out = [];
@@ -539,7 +567,7 @@ var API = { VER: VER, CFG: CFG, B: B, FOREMEN: FOREMEN, POSTS: POSTS, CLASSES: C
   housing: housing, wellCap: wellCap, popCap: popCap, milCap: milCap, labor: labor, defense: defense, slots: slots, used: used, idle: idle, buildNeed: buildNeed,
   production: production, planNet: planNet, nextRaid: nextRaid, raidForecast: raidForecast, raidIndex: raidIndex, raidStrength: raidStrength, caravanDay: caravanDay,
   setAssign: setAssign, autoAssign: autoAssign, clampAssign: clampAssign, setPost: setPost, buildCheck: buildCheck, startBuild: startBuild, buildList: buildList, costText: costText,
-  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
+  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, packSave: packSave, unpackSave: unpackSave, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
   presence: presence, placeOf: placeOf, act: act, migrate: migrate, nPost: nPost, gateMiss: gateMiss, endDay: endDay, stateBlock: stateBlock, dayEndMessage: dayEndMessage, actionMessage: actionMessage, fmt: fmt };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else G.HMCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -596,7 +624,7 @@ G.HMMap = M;
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.6.1';
+var C = window.HMCore, UIVER = '2.7.0';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
@@ -664,6 +692,7 @@ function sendToAI(text, shown) {
 /* 每次會送訊息的行動，把「行動前的帳本」綁在那則玩家訊息上；對話回溯時照著退回 */
 function snapAdd(pre) { var a = J('snaps') || []; a = a.filter(function (x) { return x.id; }); a.push({ id: '', s: pre }); KS.set('snaps', JSON.stringify(a.slice(-12))); }
 function snapDropPending() { var a = (J('snaps') || []).filter(function (x) { return x.id; }); KS.set('snaps', JSON.stringify(a)); }
+function codeIn(items) { for (var i = items.length - 1; i >= 0; i--) { if (items[i].role !== 'user') continue; var m = /【存檔】(\[[^\n]*\])/.exec(items[i].content || ''); if (m) return C.unpackSave(m[1]); } return null; }
 function snapSync(items, reason) {
   var a = J('snaps') || []; if (!a.length || !items.length) return;   /* 一則訊息都沒有時不判斷，免得一打開就退回起點 */
   var ids = {}, lastUser = null; items.forEach(function (m) { ids[m.id] = 1; if (m.role === 'user') lastUser = m; });
@@ -675,7 +704,8 @@ function snapSync(items, reason) {
   var k = -1; for (var i = a.length - 1; i >= 0; i--) if (ids[a[i].id]) { k = i; break; }
   if (k === a.length - 1) return;                      /* 最新的行動還在，沒有回溯 */
   if (k < 0 && items.length >= 40) return;             /* 行動都在 40 則以外，無法判斷，不動 */
-  var back = a[k + 1], u = J('undo') || [];
+  var back = a[k + 1], u = J('undo') || [], fromChat = k < 0 ? codeIn(items) : null; /* 回溯得比快照還深：改用對話裡最後一則的存檔碼 */
+  if (fromChat) back = { s: JSON.stringify(fromChat) };
   if (S) { u.push(JSON.stringify(S)); KS.set('undo', JSON.stringify(u.slice(-5))); }
   var old = JSON.parse(back.s); S = old ? C.migrate(old) : null; story = []; lastRep = null; unsent = null; mapSel = '';
   KS.set('snaps', JSON.stringify(a.slice(0, k + 1))); if (S) save(); else { KS.del('save'); KS.set('story', '[]'); }
@@ -692,9 +722,10 @@ function aitSend(line, block, pre) {
 }
 function aitInit() {
   AIT.beforeSend(function () {
-    if (pendingAttach) { var b = pendingAttach; pendingAttach = null; return b; }
-    if (!S) return null;
-    var dg = S.pending.slice(); S.pending = []; save(); return bare(C.stateBlock(S, { digest: dg }));
+    if (!S) { pendingAttach = null; return null; }
+    S.seq = (S.seq || 0) + 1; var code = '【存檔】' + C.packSave(S) + '\n'; /* 很短的存檔碼跟著每則訊息走，面板存檔不見時可以從對話讀回來 */
+    if (pendingAttach) { var b = pendingAttach; pendingAttach = null; save(); return code + b; }
+    var dg = S.pending.slice(); S.pending = []; save(); return code + bare(C.stateBlock(S, { digest: dg }));
   });
   AIT.on('generating', function (d) { busy = !!(d && d.on); render(); });
   AIT.on('visibility', function (d) { if (d && d.open) render(); });
@@ -703,6 +734,7 @@ function aitInit() {
     diag.items = items.length; diag.attach = items.some(function (m) { return m.role === 'user' && /panel-data|【帳本】/.test(m.content || ''); });
     diag.hms = items.some(function (m) { return m.role === 'user' && /【帳本】/.test(m.content || ''); });
     snapSync(items, d && d.reason);
+    if (!S && !KS.get('fresh')) { var rb = codeIn(items); if (rb) { S = rb; if (KS.info && KS.info.chat) S.convId = KS.info.chat.id; save(); arm(); toast('面板的存檔不在，已從對話紀錄重建到第 ' + S.day + ' 天'); } }
     if (!S) return;
     /* 劇情欄直接照對話最近幾則重建：回溯、重新生成、換裝置都不會對不上 */
     var st2 = []; items.slice(-8).forEach(function (m) {
@@ -1008,13 +1040,13 @@ function say() { var el = document.getElementById('say'), t = (el ? el.value : d
 app.addEventListener('click', function (e) {
   var b = e.target.closest('[data-a]'); if (!b || b.disabled) return; var a = b.dataset.a;
   if (a === 'cls') { var nm = document.getElementById('nm'); nameIn = nm ? nm.value : nameIn; clsIn = b.dataset.k; render(); }
-  else if (a === 'start') { preSnap = 'null'; var n2 = document.getElementById('nm'); S = C.newGame(String(Date.now()), { name: (n2 && n2.value.trim()) || '領主', cls: clsIn }); story = []; lastRep = null; KS.del('undo'); KS.del('rep'); save(); render(); arm();
+  else if (a === 'start') { KS.del('fresh'); preSnap = 'null'; var n2 = document.getElementById('nm'); S = C.newGame(String(Date.now()), { name: (n2 && n2.value.trim()) || '領主', cls: clsIn }); story = []; lastRep = null; KS.del('undo'); KS.del('rep'); save(); render(); arm();
     sendToAI('【開局】我是' + S.lord.name + '（' + C.CLASSES[S.lord.cls].n + '），今天起接下黑木村。\n' + C.stateBlock(S, { events: ['新領主上任的第一個清晨：領主高燒三天後在領主木屋二樓醒來，侍女莉莉絲守在床邊，把一本空白的領主帳本交給領主'] }), '【開局】' + S.lord.name + '（' + C.CLASSES[S.lord.cls].n + '）接下黑木村'); }
   else if (a === 'msel') { mapSel = b.dataset.s; if (S.tut === 0 && /^l:(farm|lumber|quarry)/.test(mapSel)) S.tut = 1; save(); render(); }
   else if (a === 'mclose') { mapSel = ''; render(); }
   else if (a === 'mapfold') { mapFold = !mapFold; render(); }
   else if (a === 'talkto') { if (doAct({ k: 'talk', who: b.dataset.who }) && S.tut === 2) { S.tut = 3; save(); render(); } }
-  else if (a === 'carry') { var ot = (KS.others || [])[+b.dataset.i]; if (ot) { S = C.migrate(JSON.parse(ot.save)); S.convId = KS.info.chat.id; story = []; lastRep = null; KS.del('undo'); preSnap = 'null'; save(); render(); arm(); sendToAI('【接續進度】我翻開領主帳本，接著之前的日子繼續。\n' + C.stateBlock(S, { digest: S.log.slice(-6) }), '【接續進度】'); } }
+  else if (a === 'carry') { var ot = (KS.others || [])[+b.dataset.i]; if (ot) { KS.del('fresh'); S = C.migrate(JSON.parse(ot.save)); S.convId = KS.info.chat.id; story = []; lastRep = null; KS.del('undo'); preSnap = 'null'; save(); render(); arm(); sendToAI('【接續進度】我翻開領主帳本，接著之前的日子繼續。\n' + C.stateBlock(S, { digest: S.log.slice(-6) }), '【接續進度】'); } }
   else if (a === 'resend') { if (unsent && AIT) { var u2 = unsent; aitSend(u2.line, u2.block); render(); } }
   else if (a === 'tutskip') { S.tut = -1; save(); render(); }
   else if (a === 'tab') { if (S.tut === 0 && b.dataset.k === 'work') { S.tut = 1; save(); } if (S.card) { toast('先決定眼前這件事'); return; } mapSel = ''; tab = b.dataset.k; if (tab === 'story') scrollStory = true; render(); }
@@ -1035,7 +1067,7 @@ app.addEventListener('click', function (e) {
   else if (a === 'undo') undo();
   else if (a === 'export') showModal('匯出存檔', '<p class="muted">複製下面整段文字保存。</p><textarea readonly rows="8">' + esc(JSON.stringify({ hm: 2, save: S, story: story })) + '</textarea>', [['關閉', closeModal]]);
   else if (a === 'import') showModal('匯入存檔', '<p class="muted">貼上先前匯出的文字。目前的進度會被取代（會先自動備份）。</p><textarea id="imp" rows="8"></textarea>', [['匯入', function () { try { var o = JSON.parse(document.getElementById('imp').value); if (!o || o.hm !== 2 || !o.save || o.save.v !== 2) throw 0; if (S) KS.set('bak.' + Date.now(), JSON.stringify(S)); S = C.migrate(o.save); story = o.story || []; save(); closeModal(); toast('已匯入'); arm(); } catch (x) { toast('這段文字不是領主帳本的存檔'); } }], ['取消', closeModal]]);
-  else if (a === 'newgame') showModal('重新開始？', '<p>目前第 ' + S.day + ' 天的進度會清掉（會先自動備份一份）。</p>', [['重新開始', function () { KS.set('bak.' + Date.now(), JSON.stringify(S)); S = null; story = []; lastRep = null; KS.del('save'); KS.del('undo'); KS.del('story'); closeModal(); arm(); }], ['取消', closeModal]]);
+  else if (a === 'newgame') showModal('重新開始？', '<p>目前第 ' + S.day + ' 天的進度會清掉（會先自動備份一份）。</p>', [['重新開始', function () { KS.set('bak.' + Date.now(), JSON.stringify(S)); KS.set('fresh', '1'); KS.del('snaps'); S = null; story = []; lastRep = null; KS.del('save'); KS.del('undo'); KS.del('story'); closeModal(); arm(); }], ['取消', closeModal]]);
   else if (a === 'modal') modal.buttons[Number(b.dataset.i)][1]();
 });
 app.addEventListener('click', function (e) { if (!EDIT) return; var m = document.getElementById('map'); if (!m || !m.contains(e.target)) return; var r = m.getBoundingClientRect(); editXY = Math.round((e.clientX - r.left) / r.width * 1000) / 10 + ', ' + Math.round((e.clientY - r.top) / r.height * 1000) / 10; var d = document.querySelector('.mapwrap + .muted'); if (d) d.textContent = '座標：' + editXY; }, true);

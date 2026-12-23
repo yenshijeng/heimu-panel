@@ -1,7 +1,7 @@
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.6.1';
+var C = window.HMCore, UIVER = '2.7.0';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
@@ -69,6 +69,7 @@ function sendToAI(text, shown) {
 /* 每次會送訊息的行動，把「行動前的帳本」綁在那則玩家訊息上；對話回溯時照著退回 */
 function snapAdd(pre) { var a = J('snaps') || []; a = a.filter(function (x) { return x.id; }); a.push({ id: '', s: pre }); KS.set('snaps', JSON.stringify(a.slice(-12))); }
 function snapDropPending() { var a = (J('snaps') || []).filter(function (x) { return x.id; }); KS.set('snaps', JSON.stringify(a)); }
+function codeIn(items) { for (var i = items.length - 1; i >= 0; i--) { if (items[i].role !== 'user') continue; var m = /【存檔】(\[[^\n]*\])/.exec(items[i].content || ''); if (m) return C.unpackSave(m[1]); } return null; }
 function snapSync(items, reason) {
   var a = J('snaps') || []; if (!a.length || !items.length) return;   /* 一則訊息都沒有時不判斷，免得一打開就退回起點 */
   var ids = {}, lastUser = null; items.forEach(function (m) { ids[m.id] = 1; if (m.role === 'user') lastUser = m; });
@@ -80,7 +81,8 @@ function snapSync(items, reason) {
   var k = -1; for (var i = a.length - 1; i >= 0; i--) if (ids[a[i].id]) { k = i; break; }
   if (k === a.length - 1) return;                      /* 最新的行動還在，沒有回溯 */
   if (k < 0 && items.length >= 40) return;             /* 行動都在 40 則以外，無法判斷，不動 */
-  var back = a[k + 1], u = J('undo') || [];
+  var back = a[k + 1], u = J('undo') || [], fromChat = k < 0 ? codeIn(items) : null; /* 回溯得比快照還深：改用對話裡最後一則的存檔碼 */
+  if (fromChat) back = { s: JSON.stringify(fromChat) };
   if (S) { u.push(JSON.stringify(S)); KS.set('undo', JSON.stringify(u.slice(-5))); }
   var old = JSON.parse(back.s); S = old ? C.migrate(old) : null; story = []; lastRep = null; unsent = null; mapSel = '';
   KS.set('snaps', JSON.stringify(a.slice(0, k + 1))); if (S) save(); else { KS.del('save'); KS.set('story', '[]'); }
@@ -97,9 +99,10 @@ function aitSend(line, block, pre) {
 }
 function aitInit() {
   AIT.beforeSend(function () {
-    if (pendingAttach) { var b = pendingAttach; pendingAttach = null; return b; }
-    if (!S) return null;
-    var dg = S.pending.slice(); S.pending = []; save(); return bare(C.stateBlock(S, { digest: dg }));
+    if (!S) { pendingAttach = null; return null; }
+    S.seq = (S.seq || 0) + 1; var code = '【存檔】' + C.packSave(S) + '\n'; /* 很短的存檔碼跟著每則訊息走，面板存檔不見時可以從對話讀回來 */
+    if (pendingAttach) { var b = pendingAttach; pendingAttach = null; save(); return code + b; }
+    var dg = S.pending.slice(); S.pending = []; save(); return code + bare(C.stateBlock(S, { digest: dg }));
   });
   AIT.on('generating', function (d) { busy = !!(d && d.on); render(); });
   AIT.on('visibility', function (d) { if (d && d.open) render(); });
@@ -108,6 +111,7 @@ function aitInit() {
     diag.items = items.length; diag.attach = items.some(function (m) { return m.role === 'user' && /panel-data|【帳本】/.test(m.content || ''); });
     diag.hms = items.some(function (m) { return m.role === 'user' && /【帳本】/.test(m.content || ''); });
     snapSync(items, d && d.reason);
+    if (!S && !KS.get('fresh')) { var rb = codeIn(items); if (rb) { S = rb; if (KS.info && KS.info.chat) S.convId = KS.info.chat.id; save(); arm(); toast('面板的存檔不在，已從對話紀錄重建到第 ' + S.day + ' 天'); } }
     if (!S) return;
     /* 劇情欄直接照對話最近幾則重建：回溯、重新生成、換裝置都不會對不上 */
     var st2 = []; items.slice(-8).forEach(function (m) {
@@ -413,13 +417,13 @@ function say() { var el = document.getElementById('say'), t = (el ? el.value : d
 app.addEventListener('click', function (e) {
   var b = e.target.closest('[data-a]'); if (!b || b.disabled) return; var a = b.dataset.a;
   if (a === 'cls') { var nm = document.getElementById('nm'); nameIn = nm ? nm.value : nameIn; clsIn = b.dataset.k; render(); }
-  else if (a === 'start') { preSnap = 'null'; var n2 = document.getElementById('nm'); S = C.newGame(String(Date.now()), { name: (n2 && n2.value.trim()) || '領主', cls: clsIn }); story = []; lastRep = null; KS.del('undo'); KS.del('rep'); save(); render(); arm();
+  else if (a === 'start') { KS.del('fresh'); preSnap = 'null'; var n2 = document.getElementById('nm'); S = C.newGame(String(Date.now()), { name: (n2 && n2.value.trim()) || '領主', cls: clsIn }); story = []; lastRep = null; KS.del('undo'); KS.del('rep'); save(); render(); arm();
     sendToAI('【開局】我是' + S.lord.name + '（' + C.CLASSES[S.lord.cls].n + '），今天起接下黑木村。\n' + C.stateBlock(S, { events: ['新領主上任的第一個清晨：領主高燒三天後在領主木屋二樓醒來，侍女莉莉絲守在床邊，把一本空白的領主帳本交給領主'] }), '【開局】' + S.lord.name + '（' + C.CLASSES[S.lord.cls].n + '）接下黑木村'); }
   else if (a === 'msel') { mapSel = b.dataset.s; if (S.tut === 0 && /^l:(farm|lumber|quarry)/.test(mapSel)) S.tut = 1; save(); render(); }
   else if (a === 'mclose') { mapSel = ''; render(); }
   else if (a === 'mapfold') { mapFold = !mapFold; render(); }
   else if (a === 'talkto') { if (doAct({ k: 'talk', who: b.dataset.who }) && S.tut === 2) { S.tut = 3; save(); render(); } }
-  else if (a === 'carry') { var ot = (KS.others || [])[+b.dataset.i]; if (ot) { S = C.migrate(JSON.parse(ot.save)); S.convId = KS.info.chat.id; story = []; lastRep = null; KS.del('undo'); preSnap = 'null'; save(); render(); arm(); sendToAI('【接續進度】我翻開領主帳本，接著之前的日子繼續。\n' + C.stateBlock(S, { digest: S.log.slice(-6) }), '【接續進度】'); } }
+  else if (a === 'carry') { var ot = (KS.others || [])[+b.dataset.i]; if (ot) { KS.del('fresh'); S = C.migrate(JSON.parse(ot.save)); S.convId = KS.info.chat.id; story = []; lastRep = null; KS.del('undo'); preSnap = 'null'; save(); render(); arm(); sendToAI('【接續進度】我翻開領主帳本，接著之前的日子繼續。\n' + C.stateBlock(S, { digest: S.log.slice(-6) }), '【接續進度】'); } }
   else if (a === 'resend') { if (unsent && AIT) { var u2 = unsent; aitSend(u2.line, u2.block); render(); } }
   else if (a === 'tutskip') { S.tut = -1; save(); render(); }
   else if (a === 'tab') { if (S.tut === 0 && b.dataset.k === 'work') { S.tut = 1; save(); } if (S.card) { toast('先決定眼前這件事'); return; } mapSel = ''; tab = b.dataset.k; if (tab === 'story') scrollStory = true; render(); }
@@ -440,7 +444,7 @@ app.addEventListener('click', function (e) {
   else if (a === 'undo') undo();
   else if (a === 'export') showModal('匯出存檔', '<p class="muted">複製下面整段文字保存。</p><textarea readonly rows="8">' + esc(JSON.stringify({ hm: 2, save: S, story: story })) + '</textarea>', [['關閉', closeModal]]);
   else if (a === 'import') showModal('匯入存檔', '<p class="muted">貼上先前匯出的文字。目前的進度會被取代（會先自動備份）。</p><textarea id="imp" rows="8"></textarea>', [['匯入', function () { try { var o = JSON.parse(document.getElementById('imp').value); if (!o || o.hm !== 2 || !o.save || o.save.v !== 2) throw 0; if (S) KS.set('bak.' + Date.now(), JSON.stringify(S)); S = C.migrate(o.save); story = o.story || []; save(); closeModal(); toast('已匯入'); arm(); } catch (x) { toast('這段文字不是領主帳本的存檔'); } }], ['取消', closeModal]]);
-  else if (a === 'newgame') showModal('重新開始？', '<p>目前第 ' + S.day + ' 天的進度會清掉（會先自動備份一份）。</p>', [['重新開始', function () { KS.set('bak.' + Date.now(), JSON.stringify(S)); S = null; story = []; lastRep = null; KS.del('save'); KS.del('undo'); KS.del('story'); closeModal(); arm(); }], ['取消', closeModal]]);
+  else if (a === 'newgame') showModal('重新開始？', '<p>目前第 ' + S.day + ' 天的進度會清掉（會先自動備份一份）。</p>', [['重新開始', function () { KS.set('bak.' + Date.now(), JSON.stringify(S)); KS.set('fresh', '1'); KS.del('snaps'); S = null; story = []; lastRep = null; KS.del('save'); KS.del('undo'); KS.del('story'); closeModal(); arm(); }], ['取消', closeModal]]);
   else if (a === 'modal') modal.buttons[Number(b.dataset.i)][1]();
 });
 app.addEventListener('click', function (e) { if (!EDIT) return; var m = document.getElementById('map'); if (!m || !m.contains(e.target)) return; var r = m.getBoundingClientRect(); editXY = Math.round((e.clientX - r.left) / r.width * 1000) / 10 + ', ' + Math.round((e.clientY - r.top) / r.height * 1000) / 10; var d = document.querySelector('.mapwrap + .muted'); if (d) d.textContent = '座標：' + editXY; }, true);
