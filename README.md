@@ -11,3 +11,11 @@ LunaTalk 卡《邊境的奇蹟》的全面板。一天一回合：清晨派工�
 - `test/e2e.py`　`python test/e2e.py`（要 Playwright 與 Chrome）
 
 版本：面板 2.2.0／規則 2.2.0／載入器 1.0
+
+## 想見你（aitai）版
+
+- 打包：`python tools/build_aitai.py` → `aitai/panel.html`（單一檔，內嵌 core.js、map.js、ui.js；不含 store.js）。
+- 上傳：到想見你的卡片「互動面板」編輯頁上傳 `aitai/panel.html`，層級選「整個畫面」（cover）、預設打開。
+- 圖片：`img/*.webp` 逐張上傳成面板檔案，檔名不變（例 `map_base.webp`、`b_house.webp`、`p_lilith.webp`）。
+- 測試：`python test/e2e_aitai.py`（用 `test/aitai_fake.js` 假裝平台）。
+- ui.js 以 `window.aitai` 是否存在分流；GitHub Pages＋LunaTalk 載入器那條路沒有改動。

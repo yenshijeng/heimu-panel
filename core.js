@@ -2,7 +2,7 @@
  * 所有數字只在這裡；介面與 AI 都不自己算。 */
 (function (G) {
 'use strict';
-var VER = '2.2.0';
+var VER = '2.2.1';
 var CFG = {
   laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
   jobs: {
@@ -500,10 +500,13 @@ function stateBlock(S, opt) {
   if (S.caravan) out.push('【商隊】今天在西村口');
   out.push('【在場】' + (pr.here.length ? pr.here.join('、') + '（只有在場者能開口）' : '沒有領班在這裡（可以有無名村民，但不要讓不在場的人出現）'));
   if (pr.away.length) out.push('【不在場】' + pr.away.join('、') + '（只能被提起，不能出現在眼前）');
-  if (opt.result) out.push('【結果】' + opt.result);
-  if (opt.events && opt.events.length) out.push('【要演出】' + opt.events.join('；'));
+  out.push('【約定】數字與結果以這份帳本為準，照著寫，不要增減物資、人口或另外安排戰鬥結果；結尾不要替領主做決定。');
   if (opt.digest && opt.digest.length) out.push('【這段期間】' + opt.digest.join('；'));
-  out.push('【約定】數字與結果以上面為準，照著寫，不要增減物資、人口或另外安排戰鬥結果；結尾不要替領主做決定。');
+  if (opt.result) out.push('【結果】' + opt.result);
+  /* 最後一段一定是「這回合要演什麼」，不停在純資料 */
+  if (opt.events && opt.events.length) out.push('【要演出】' + opt.events.join('；'));
+  else if (opt.result) out.push('【要演出】把上面的結果寫成這一回合的劇情。');
+  else out.push('【要演出】回應領主剛才那句話：只寫過程與在場者的反應。');
   out.push('[[/HMS]]');
   return out.join('\n');
 }

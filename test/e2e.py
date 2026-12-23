@@ -44,7 +44,7 @@ try:
         pg.locator('[data-a=card]:not([disabled])').first.click(); chk(pg.evaluate('__hm.S.card') is None, 'A6g 事件決定後結算')
         pg.click('[data-a=tab][data-k=village]'); pg.click('[data-a=end]')
         if pg.locator('.modal').count(): pg.click('[data-a=modal][data-i="0"]')
-        pg.wait_for_function('window.__hm.S.day===2'); chk(pg.evaluate('__hm.S.tut') == -1 and pg.locator('.tut').count() == 0, 'A7 日結後教學結束')
+        pg.wait_for_function('window.__hm.S.day===2'); chk(pg.evaluate('__hm.S.tut') == -1 and pg.locator('.tut:not(.next)').count() == 0, 'A7 日結後教學結束')
         pg.click('[data-a=tab][data-k=more]'); pg.click('[data-a=undo]'); chk(pg.evaluate('__hm.S.day') == 1, 'A8 復原回第 1 天')
         pg.click('[data-a=tab][data-k=village]'); pg.click('[data-a=end]')
         if pg.locator('.modal').count(): pg.click('[data-a=modal][data-i="0"]')
