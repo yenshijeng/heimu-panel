@@ -2,7 +2,7 @@
  * 所有數字只在這裡；介面與 AI 都不自己算。 */
 (function (G) {
 'use strict';
-var VER = '2.2.1';
+var VER = '2.3.0';
 var CFG = {
   laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
   jobs: {
@@ -17,19 +17,29 @@ var CFG = {
 };
 /* cost: [木, 石, 鐵, 工期(滿編天數)]；multi=可蓋多座；up=升級(只有一次) */
 var B = {
-  house:    { n: '房屋',         cost: [40, 10, 0, 2], multi: 1, max: 8, eff: '住房 +4' },
-  farm:     { n: '農田',         cost: [20, 0, 0, 1],  multi: 1, max: 4, eff: '工位 +2' },
+  house:    { n: '房屋',         cost: [40, 10, 0, 2], multi: 1, max: 6, eff: '住房 +4' },
+  farm:     { n: '農田',         cost: [20, 0, 0, 1],  multi: 1, max: 3, eff: '工位 +2' },
   lumber:   { n: '伐木場',       cost: [30, 10, 0, 1], multi: 1, max: 3, eff: '工位 +2' },
   quarry:   { n: '採石場',       cost: [30, 0, 0, 1],  multi: 1, max: 3, eff: '工位 +2' },
+  upHouse:  { n: '房屋 Lv2',     cost: [25, 15, 0, 1], up: 'house',  eff: '一座房屋住 4→6 人' },
+  upFarm:   { n: '農田 Lv2',     cost: [20, 5, 0, 1],  up: 'farm',   eff: '一座農田每天糧 7→9' },
+  upLumber: { n: '伐木場 Lv2',   cost: [15, 10, 2, 1], up: 'lumber', eff: '一座伐木場每天木 16→20' },
+  upQuarry: { n: '採石場 Lv2',   cost: [30, 0, 2, 1],  up: 'quarry', eff: '一座採石場每天石 8→10' },
   well2:    { n: '水井 Lv2',     cost: [40, 30, 0, 2], eff: '人口容量 24→60' },
   chief2:   { n: '村長屋 Lv2',   cost: [70, 40, 4, 3], eff: '流民來訪機率提高' },
+  hut2:     { n: '獵人小屋 Lv2', cost: [40, 10, 5, 2], eff: '開放中層出獵、毛皮 +2' },
+  fence2:   { n: '柵欄 Lv2',     cost: [50, 10, 6, 2], eff: '防禦 10→18' },
+  smith2:   { n: '鐵匠鋪 Lv2',   cost: [40, 20, 6, 2], eff: '之後開工的工期 −1 天（最少 1 天）' },
+  kitchen2: { n: '大廚房 Lv2',   cost: [40, 15, 0, 2], eff: '每天口糧消耗 −10%' },
+  leather2: { n: '皮革工坊 Lv2', cost: [30, 10, 2, 2], eff: '毛皮 2 張就能跟商隊換鐵 1（原本 3 張）' },
+  mill2:    { n: '磨坊 Lv2',     cost: [50, 20, 2, 2], eff: '每座有人的農田每天多 2 糧' },
+  sheep2:   { n: '羊圈 Lv2',     cost: [30, 0, 0, 1],  eff: '羊圈工位 1→2' },
   market:   { n: '市集',         cost: [70, 30, 5, 3], eff: '商隊每 3 天來、可買 2 人' },
   tower:    { n: '瞭望塔',       cost: [60, 30, 0, 3], eff: '防禦 +10、提前 3 天預警並看得到強度' },
   barracks: { n: '兵營',         cost: [60, 40, 5, 3], eff: '民兵上限 3→10' },
-  fence2:   { n: '城防線 Lv2',   cost: [50, 10, 6, 2], eff: '防禦 10→18' },
-  hut2:     { n: '獵人小屋 Lv2', cost: [40, 10, 5, 2], eff: '開放中層出獵、毛皮 +2' },
   herb:     { n: '草藥屋',       cost: [50, 20, 0, 2], eff: '受傷休養 −1 天' }
 };
+var PER2 = { farm: 9, lumber: 20, quarry: 10 }, HOUSE = [4, 6];
 /* 領班 18 位（全部成年）：posts[0] 是預設崗位 */
 var FOREMEN = [
   { id: 'otto',    n: '奧爾托',   role: '村長兼會計',     posts: ['office'] },
@@ -72,11 +82,10 @@ var POSTS = {
   chores:  { n: '後勤雜務',   place: '水井邊',     eff: '可派人手 +1' },
   hunt:    { n: '帶隊出獵',   place: '森林',       eff: '每天自動出獵（平均糧食 +7）', away: 1 }
 };
-var CLASSES = { warrior: { n: '戰士', d: '能格擋重擊，每打倒一隻糧食 +2' }, mage: { n: '法師', d: '氣力較多、較容易得到魔獸素材，但挨打很痛' }, priest: { n: '牧師', d: '能治療與護盾，不容易受傷；艾莉西亞休養少 1 天' } };
+var CLASSES = { warrior: { n: '戰士', d: '出獵每打到一隻糧食 +2，最不容易受傷' }, mage: { n: '法師', d: '出獵比較容易帶回魔獸素材，但也比較容易受傷' }, priest: { n: '牧師', d: '輕傷有一半機會自己治好；艾莉西亞休養少 1 天' } };
 var TIER = ['村', '聚落'];
-/* ---------- 出獵（回合制）資料 ---------- */
-var HUNT = { hp: 30, en: 6, encounters: { edge: 1, mid: 2 }, ap: { edge: 1, mid: 2 }, lightAt: 0.3, rest: [6, 2] };
-var ATK = { warrior: 6, mage: 5, priest: 4 };
+/* ---------- 出獵資料 ---------- */
+var HUNT = { encounters: { edge: 1, mid: 2 }, ap: { edge: 1, mid: 2 } };
 var ENEMY = {
   edge: [
     { id: 'deer', n: '鹿',     hp: 10, atk: 0, flee: 3, food: 10, hide: 1 },
@@ -89,11 +98,6 @@ var ENEMY = {
     { id: 'swolf', n: '影狼',     hp: 15, atk: 5, food: 6,  hide: 2, mat: 0.5 },
     { id: 'bear',  n: '角熊',     hp: 26, atk: 7, food: 15, hide: 2, mat: 0.6 }
   ]
-};
-var SKILL = {
-  warrior: [{ id: 'smash', n: '強攻', en: 2, d: '傷害 1.8 倍' }, { id: 'parry', n: '格擋', en: 1, d: '這回合只受兩成傷害，並反擊一半' }, { id: 'roar', n: '威嚇', en: 2, d: '敵人兩回合攻擊減半；獵物多留一回合' }],
-  mage:    [{ id: 'fire', n: '火球', en: 2, d: '傷害 2.2 倍' }, { id: 'ice', n: '冰縛', en: 2, d: '敵人停兩回合、蓄力被打斷；獵物多留一回合' }, { id: 'scan', n: '探查', en: 1, d: '這一場收穫 +20%、素材機率提高' }],
-  priest:  [{ id: 'heal', n: '治療', en: 2, d: '恢復 9 點體力' }, { id: 'ward', n: '護盾', en: 2, d: '擋下接下來 8 點傷害' }, { id: 'banish', n: '驅散', en: 2, d: '傷害 1.6 倍，敵人攻擊永久 −2' }]
 };
 /* ---------- 巡視事件卡 ---------- */
 var CARDS = [
@@ -128,7 +132,7 @@ function newGame(seed, lord) {
     v: 2, ver: VER, seed: String(seed || Date.now()), day: 1, ap: CFG.ap, tier: 0, pop: 18, mil: 3,
     lord: { name: (lord && lord.name) || '領主', cls: (lord && lord.cls) || 'warrior', hurt: 0 },
     res: { food: 60, wood: 50, stone: 20, iron: 0, hide: 0, mats: 0 },
-    b: { house: 5, farm: 2, lumber: 2, quarry: 2 }, has: {}, q: [],
+    b: { house: 5, farm: 2, lumber: 2, quarry: 2 }, lv: { house: 0, farm: 0, lumber: 0, quarry: 0 }, has: {}, q: [],
     assign: { farm: 0, lumber: 0, quarry: 0, sheep: 0, build: 0 },
     post: {}, hurt: {}, run: 0, trades: 0, net: 0, caravan: null, braced: false, overseen: {}, hunted: 0,
     stats: { raids: 0, lost: 0, bought: 0, hunts: 0 }, tut: 0, hunt: null, card: null, deck: [], buff: { def: 0, days: 0 }, log: [], pending: [], place: '領主木屋', ended: false, convId: ''
@@ -144,9 +148,10 @@ function migrate(S) { /* 舊存檔補欄位；崗位不合新名單的改回預�
   S.post = S.post || {}; S.hurt = S.hurt || {}; S.buff = S.buff || { def: 0, days: 0 }; S.deck = S.deck || []; if (S.tut === undefined) S.tut = -1;
   FOREMEN.forEach(function (f) { if (f.posts.indexOf(S.post[f.id]) < 0) S.post[f.id] = f.posts[0]; });
   Object.keys(S.post).forEach(function (k) { if (!FOREMEN.some(function (f) { return f.id === k; })) delete S.post[k]; });
-  S.stats = S.stats || {}; clampAssign(S); return S;
+  S.stats = S.stats || {}; S.lv = S.lv || { house: 0, farm: 0, lumber: 0, quarry: 0 }; S.hunt = null; clampAssign(S); return S;
 }
-function housing(S) { return S.b.house * 4; }
+function lv2(S, k) { return Math.min((S.lv && S.lv[k]) || 0, S.b[k] || 0); }
+function housing(S) { return (S.b.house - lv2(S, 'house')) * HOUSE[0] + lv2(S, 'house') * HOUSE[1]; }
 function wellCap(S) { return S.has.well2 ? 60 : 24; }
 function popCap(S) { return Math.min(housing(S), wellCap(S)); }
 function milCap(S) { return S.has.barracks ? 10 : 3; }
@@ -157,16 +162,16 @@ function anyPost(S, p) { return nPost(S, p) > 0; }
 function defense(S, withBrace) {
   return (S.has.fence2 ? 18 : 10) + (S.has.tower ? 10 : 0) + S.mil * 3 + nPost(S, 'guard') * 4 + nPost(S, 'captain') * 4 + nPost(S, 'leather') * 2 + (withBrace && S.braced ? CFG.brace : 0) + (S.buff && S.buff.days > 0 ? S.buff.def : 0);
 }
-function slots(S, job) { return job === 'sheep' ? 1 : S.b[job] * CFG.jobs[job].slots; }
+function slots(S, job) { return job === 'sheep' ? (S.has.sheep2 ? 2 : 1) : S.b[job] * CFG.jobs[job].slots; }
 function used(S) { var a = S.assign; return a.farm + a.lumber + a.quarry + a.sheep + a.build; }
 function idle(S) { return labor(S) - used(S); }
 function buildNeed(S) { return S.q.length * CFG.buildCrew; }
 function production(S) {
   var a = S.assign, J = CFG.jobs, tool = anyPost(S, 'smith') ? 1.1 : 1;
-  function job(k) { var full = a[k] / 2 * J[k].per, staffed = Math.floor(a[k] / 2); return full + Math.min(nPost(S, k), staffed) * J[k].per * 0.25; }
-  var farm = job('farm') * (1.1 + nPost(S, 'mill') * 0.05); /* 磨坊 Lv1 +10%，有人維護再 +5% */
-  var sheep = a.sheep ? J.sheep.per * (anyPost(S, 'sheep') ? 2 : 1) : 0, gather = nPost(S, 'gather') * 3;
-  var eat = S.pop * (1 - nPost(S, 'kitchen') * 0.05 - nPost(S, 'pickle') * 0.03);
+  function job(k) { var bl = a[k] / 2, hi = Math.min(bl, lv2(S, k)), full = hi * PER2[k] + (bl - hi) * J[k].per, staffed = Math.floor(bl); return full + Math.min(nPost(S, k), staffed) * J[k].per * 0.25; } /* 人先排進 Lv2 的那幾座 */
+  var farm = job('farm') * (1.1 + nPost(S, 'mill') * 0.05) + (S.has.mill2 ? Math.ceil(a.farm / 2) * 2 : 0); /* 磨坊 Lv1 +10%，有人維護再 +5%；Lv2 每座有人的農田 +2 */
+  var sheep = a.sheep * J.sheep.per * (anyPost(S, 'sheep') ? 2 : 1), gather = nPost(S, 'gather') * 3;
+  var eat = S.pop * (1 - nPost(S, 'kitchen') * 0.05 - nPost(S, 'pickle') * 0.03) * (S.has.kitchen2 ? 0.9 : 1);
   return { food: farm + sheep + gather, eat: eat, wood: job('lumber') * tool, stone: job('quarry') * tool,
     hide: (a.sheep ? 1 : 0) + (S.has.hut2 && anyPost(S, 'hunt') ? 2 : 0), huntAvg: anyPost(S, 'hunt') ? 7 : 0 };
 }
@@ -218,7 +223,8 @@ function setPost(S, id, p) {
 function count(S, k) { return (S.b[k] || 0) + S.q.filter(function (x) { return x.k === k; }).length; }
 function buildCheck(S, k) {
   var d = B[k]; if (!d) return { err: '沒有這種建築' };
-  if (d.multi) { if (count(S, k) >= d.max) return { err: d.n + '已到上限（' + d.max + ' 座）' }; }
+  if (d.multi) { if (count(S, k) >= d.max) return { err: d.n + '的地已經用完（最多 ' + d.max + ' 座），改用升級' }; }
+  else if (d.up) { if (lv2(S, d.up) + S.q.filter(function (x) { return x.k === k; }).length >= (S.b[d.up] || 0)) return { err: '每一座' + B[d.up].n + '都已經是 Lv2 或正在升級' }; }
   else if (S.has[k] || S.q.some(function (x) { return x.k === k; })) return { err: d.n + (S.has[k] ? '已經有了' : '正在蓋') };
   if (S.q.length >= CFG.queue) return { err: '同時只能進行 ' + CFG.queue + ' 件工程' };
   var c = d.cost, r = S.res;
@@ -228,7 +234,7 @@ function buildCheck(S, k) {
 function startBuild(S, k) {
   var c = buildCheck(S, k); if (!c.ok) return c; var d = B[k];
   S.res.wood -= d.cost[0]; S.res.stone -= d.cost[1]; S.res.iron -= d.cost[2];
-  S.q.push({ k: k, left: d.cost[3], id: S.day + '-' + S.q.length + '-' + k });
+  S.q.push({ k: k, left: Math.max(1, d.cost[3] - (S.has.smith2 ? 1 : 0)), id: S.day + '-' + S.q.length + '-' + k });
   var free = Math.min(CFG.buildCrew, idle(S)), moved = [];
   while (free + moved.length < CFG.buildCrew) { /* 人手都排滿了：從伐木場、採石場人多的那邊調人到工地 */
     var from = S.assign.lumber >= S.assign.quarry ? 'lumber' : 'quarry'; if (S.assign[from] <= 0) break; S.assign[from]--; moved.push(CFG.jobs[from].n);
@@ -240,7 +246,7 @@ function startBuild(S, k) {
 function costText(c) { return '木' + c[0] + (c[1] ? ' 石' + c[1] : '') + (c[2] ? ' 鐵' + c[2] : ''); }
 function buildList(S) {
   return Object.keys(B).map(function (k) { var c = buildCheck(S, k), d = B[k];
-    return { k: k, n: d.n, cost: costText(d.cost), days: d.cost[3], eff: d.eff, ok: !!c.ok, err: c.err || '', have: d.multi ? S.b[k] || 0 : (S.has[k] ? 1 : 0), done: !d.multi && !!S.has[k] }; });
+    return { k: k, n: d.n, cost: costText(d.cost), days: d.cost[3], eff: d.eff, ok: !!c.ok, err: c.err || '', have: d.multi ? S.b[k] || 0 : d.up ? lv2(S, d.up) : (S.has[k] ? 1 : 0), of: d.up ? S.b[d.up] || 0 : 0, up: d.up || '', done: d.up ? lv2(S, d.up) >= (S.b[d.up] || 0) : !d.multi && !!S.has[k] }; });
 }
 
 /* ---------- 在場 ---------- */
@@ -256,7 +262,6 @@ function note(S, t) { S.log.push('第 ' + S.day + ' 天：' + t); if (S.log.leng
 function spend(S, n) { if (S.ended) return '這一天已經結束'; if (S.ap < n) return '行動點不夠（需要 ' + n + '，剩 ' + S.ap + '）'; S.ap -= n; return ''; }
 function act(S, a) {
   var e, f, r;
-  if (S.hunt) return { err: '你還在森林裡，先把這趟狩獵打完' };
   if (S.card) return { err: '巡視遇到的事還沒決定' };
   if (a.k === 'talk') {
     f = FOREMEN.filter(function (x) { return x.id === a.who; })[0]; if (!f) return { err: '找不到這個人' };
@@ -274,7 +279,7 @@ function act(S, a) {
     note(S, '領主親自監工：' + B[x.k].n + '（剩 ' + fmt(x.left) + ' 天）');
     return { ok: true, text: '【監工】我到工地盯' + B[x.k].n + '的進度，自己也下去搬料。', result: B[x.k].n + '工期 −1 天，還剩 ' + fmt(x.left) + ' 天' };
   }
-  if (a.k === 'hunt') return huntStart(S, a.zone === 'mid' ? 'mid' : 'edge');
+  if (a.k === 'hunt') return huntRoll(S, a.zone === 'mid' ? 'mid' : 'edge');
   if (a.k === 'patrol') {
     if (S.card) return { err: '還有一件事等你決定' };
     if ((e = spend(S, 1))) return { err: e };
@@ -331,92 +336,33 @@ function cardChoose(S, i) {
   return { ok: true, text: '【巡視】我到' + cd.place + '走了一圈。' + cd.t + '我決定：' + o.n + '。', result: o.r + extra };
 }
 
-/* ---------- 回合制出獵 ---------- */
-function enMax(S) { return HUNT.en + (S.lord.cls === 'mage' ? 2 : 0); }
-function hRoll(S, tag) { var H = S.hunt; return rng(hash(S.seed + '|h|' + S.day + '|' + S.stats.hunts + '|' + H.idx + '|' + H.turn + '|' + tag))(); }
-function spawn(S) {
-  var H = S.hunt, pool = ENEMY[H.zone], d = pool[Math.floor(hRoll(S, 'spawn') * pool.length)];
-  if (S.tut === 3) d = { id: 'deer', n: '鹿', hp: 10, atk: 0, flee: 5, food: 10, hide: 1 }; /* 教學：第一趟一定遇到鹿，而且牠比較慢才跑 */
-  H.turn = 1; H.e = { id: d.id, n: d.n, hp: d.hp, max: d.hp, atk: d.atk, flee: d.flee || 0, food: d.food, hide: d.hide || 0, mat: d.mat || 0, weak: 0, stun: 0, phase: Math.floor(hRoll(S, 'ph') * 3) };
-  H.scan = false; H.shield = H.shield || 0; H.cur = { n: d.n, t: 0, hits: 0, sk: [] }; H.sum = H.sum || []; H.log.push('遇上' + d.n + (d.flee ? '（獵物，' + d.flee + ' 回合後會逃走）' : '')); setIntent(S);
-}
-function setIntent(S) { var H = S.hunt, e = H.e; if (!e.atk) { e.intent = 'flee'; return; } e.intent = e.stun > 0 ? 'stun' : ((H.turn + e.phase) % 3 === 2 ? 'charge' : (e.charged ? 'heavy' : 'hit')); }
-function intentText(e) { return { flee: '隨時會逃（剩 ' + e.flee + ' 回合）', stun: '動彈不得', charge: '壓低身體蓄力（下一回合會重擊）', heavy: '要撲上來重擊', hit: '準備攻擊' }[e.intent]; }
-function huntStart(S, zone) {
-  if (S.hunt) return { err: '已經在森林裡了' };
+/* ---------- 出獵（擲骰直接出結果） ---------- */
+var HUNTCFG = { catch: 0.8, win: 0.88, hurt: { warrior: 0.02, mage: 0.04, priest: 0.022 }, mat: { warrior: 0, mage: 0.25, priest: 0 }, food: { warrior: 2, mage: 0, priest: 0 } };
+function enMax() { return 0; }
+function huntRoll(S, zone) {
   if (zone === 'mid' && !S.has.hut2) return { err: '要先把獵人小屋升到 Lv2 才能進中層' };
   if (S.lord.hurt > 0) return { err: '你的傷還沒好，今天不能出獵' };
   var e = spend(S, HUNT.ap[zone]); if (e) return { err: e };
-  S.place = zone === 'mid' ? '森林中層' : '森林邊緣'; S.stats.hunts = (S.stats.hunts || 0) + 1;
-  S.hunt = { zone: zone, idx: 0, n: HUNT.encounters[zone], hp: HUNT.hp, en: enMax(S), loot: { food: 0, hide: 0, mats: 0 }, log: [], kills: [], shield: 0, done: null, turn: 1 };
-  spawn(S); return { ok: true, silent: true };
-}
-function huntAct(S, a) {
-  var H = S.hunt; if (!H || H.done) return { err: '現在不在狩獵中' };
-  var e = H.e, cls = S.lord.cls, base = ATK[cls] + Math.floor(hRoll(S, 'dmg') * 3) - 1, dmg = 0, guard = 1, counter = 0, sk = null, msg = '';
-  var cur = H.cur || (H.cur = { n: e.n, t: 0, hits: 0, sk: [] }); H.sum = H.sum || []; cur.t++;
-  if (a === 'retreat') { sumPush(H, '撤退'); H.loot.food = Math.floor(H.loot.food / 2); H.loot.hide = Math.floor(H.loot.hide / 2); H.log.push('你決定撤退，帶不走的獵物只能丟下一半'); return huntEnd(S, 'retreat'); }
-  if (a === 'attack') { dmg = base; msg = '你攻擊' + e.n; }
-  else if (a === 'defend') { guard = 0.5; H.en = Math.min(enMax(S), H.en + 1); msg = '你穩住架勢防禦（氣力 +1）'; }
-  else {
-    sk = SKILL[cls].filter(function (x) { return x.id === a; })[0]; if (!sk) { cur.t--; return { err: '沒有這個動作' }; }
-    if (H.en < sk.en) { cur.t--; return { err: '氣力不夠（需要 ' + sk.en + '）' }; } H.en -= sk.en; if (cur.sk.indexOf(sk.n) < 0) cur.sk.push(sk.n); msg = '你使出' + sk.n;
-    if (a === 'smash') dmg = Math.round(base * 1.8); else if (a === 'parry') { guard = 0.2; counter = Math.round(base * 0.5); }
-    else if (a === 'roar') { e.weak = 2; if (e.flee) e.flee++; } else if (a === 'fire') dmg = Math.round(base * 2.2);
-    else if (a === 'ice') { e.stun = 2; e.charged = false; if (e.flee) e.flee++; } else if (a === 'scan') H.scan = true;
-    else if (a === 'heal') { H.hp = Math.min(HUNT.hp, H.hp + 9); } else if (a === 'ward') H.shield = 8;
-    else if (a === 'banish') { dmg = Math.round(base * 1.6); e.atk = Math.max(0, e.atk - 2); }
+  S.stats.hunts = (S.stats.hunts || 0) + 1;
+  var cls = S.lord.cls, rd = rng(hash(S.seed + '|hunt|' + S.day + '|' + S.stats.hunts)), pool = ENEMY[zone], L = { food: 0, hide: 0, mats: 0 }, sum = [], kills = [], hurt = 0, where = zone === 'mid' ? '森林中層' : '森林邊緣';
+  for (var i = 0; i < HUNT.encounters[zone] && hurt < 2; i++) {
+    var d = pool[Math.floor(rd() * pool.length)], tut = S.tut === 3;
+    if (tut) d = ENEMY.edge[0];
+    if (!d.atk) { if (tut || rd() < HUNTCFG.catch) { got(d); sum.push('追上' + d.n + '，一擊放倒'); } else sum.push(d.n + '太機警，鑽進樹叢跑了'); continue; }
+    var hc = d.atk * HUNTCFG.hurt[cls], h = rd(), w = rd();
+    if (h < hc / 4) { hurt = 2; L = { food: 0, hide: 0, mats: 0 }; kills = []; sum.push('被' + d.n + '撞倒，丟下獵物逃出森林'); break; }
+    if (w < HUNTCFG.win) { got(d); sum.push((h < hc ? '挨了' + d.n + '一下，還是' : '') + '打倒' + d.n); } else sum.push(d.n + '太兇，打了幾回合只能退開');
+    if (h < hc) hurt = Math.max(hurt, 1);
   }
-  if (dmg) { e.hp -= dmg; msg += '，造成 ' + dmg + ' 點傷害'; }
-  /* 敵人行動 */
-  if (e.hp > 0) {
-    if (e.intent === 'flee') { e.flee--; if (e.flee <= 0) { H.log.push(msg + '。' + e.n + '鑽進樹叢逃走了'); return nextEnc(S, false); } msg += '。' + e.n + '還在猶豫'; }
-    else if (e.intent === 'stun') { e.stun--; msg += '。' + e.n + '動彈不得'; }
-    else if (e.intent === 'charge') { e.charged = true; msg += '。' + e.n + '壓低身體蓄力'; }
-    else {
-      var raw = e.atk * (e.intent === 'heavy' ? 2 : 1) * (e.weak > 0 ? 0.5 : 1) + (hRoll(S, 'ea') < 0.5 ? 0 : 1), hit = Math.round(raw * guard);
-      if (e.intent === 'heavy') e.charged = false;
-      if (H.shield > 0) { var ab = Math.min(H.shield, hit); H.shield -= ab; hit -= ab; }
-      if (hit > 0) cur.hits++; H.hp -= hit; msg += '。' + e.n + (e.intent === 'heavy' ? '重擊' : '攻擊') + '，你受到 ' + hit + ' 點傷害';
-      if (counter) { e.hp -= counter; msg += '，並反擊 ' + counter + ' 點'; }
-    }
-    if (e.weak > 0) e.weak--;
-  }
-  H.log.push(msg);
-  if (H.hp <= 0) { sumPush(H, '被打倒'); H.hp = 0; H.loot = { food: 0, hide: 0, mats: 0 }; H.log.push('你被' + e.n + '打倒，靠著最後一點力氣逃出森林，獵物全丟了'); return huntEnd(S, 'down'); }
-  if (e.hp <= 0) return nextEnc(S, true);
-  H.turn++; setIntent(S);
-  if (H.turn > 12) { H.log.push('僵持太久，' + e.n + '退進林子深處'); return nextEnc(S, false); }
-  return { ok: true };
-}
-function sumPush(H, out) { var c = H.cur; if (!c) return; H.sum.push(c.n + '：' + (c.sk.length ? '用了' + c.sk.join('、') + '，' : '') + c.t + ' 回合' + out + (c.hits ? '，挨了 ' + c.hits + ' 下' : '，沒被碰到')); H.cur = null; }
-function nextEnc(S, killed) {
-  var H = S.hunt, e = H.e; sumPush(H, killed ? '打倒' : '讓牠跑了');
-  if (killed) {
-    var food = Math.round(e.food * (H.scan ? 1.2 : 1)) + (S.lord.cls === 'warrior' ? 2 : 0), mats = 0;
-    if (e.mat && hRoll(S, 'mat') < e.mat + (H.scan ? 0.3 : 0) + (S.lord.cls === 'mage' ? 0.1 : 0)) mats = e.id === 'bear' && hRoll(S, 'mat2') < 0.4 ? 2 : 1;
-    H.loot.food += food; H.loot.hide += e.hide; H.loot.mats += mats; H.kills.push(e.n);
-    H.log.push('打倒' + e.n + '：糧食 +' + food + (e.hide ? '、毛皮 +' + e.hide : '') + (mats ? '、魔獸素材 +' + mats : ''));
-  }
-  H.idx++; if (H.idx >= H.n) return huntEnd(S, 'done');
-  H.hp = Math.min(HUNT.hp, H.hp + HUNT.rest[0]); H.en = Math.min(enMax(S), H.en + HUNT.rest[1]); H.log.push('你喘口氣、包紮一下，繼續往裡走');
-  spawn(S); return { ok: true };
-}
-function huntEnd(S, how) {
-  var H = S.hunt, hurt = 0; H.e = null;
-  if (how === 'down') hurt = 2; else if (H.hp <= HUNT.hp * (S.lord.cls === 'priest' ? 0.25 : HUNT.lightAt)) hurt = 1;
-  H.done = { how: how, hurt: hurt }; return { ok: true, done: true };
-}
-function huntFinish(S) {
-  var H = S.hunt; if (!H || !H.done) return { err: '狩獵還沒結束' };
-  var L = H.loot, d = H.done, where = S.place;
-  S.res.food += L.food; S.res.hide += L.hide; S.res.mats += L.mats; if (d.hurt) S.lord.hurt = Math.max(S.lord.hurt, d.hurt);
-  var head = d.how === 'down' ? '被打倒、空手逃回' : d.how === 'retreat' ? '中途撤退' : (H.kills.length ? '打到' + H.kills.join('、') : '空手而回');
+  function got(d) { L.food += d.food + HUNTCFG.food[cls]; L.hide += d.hide || 0; if (d.mat && rd() < d.mat + HUNTCFG.mat[cls]) L.mats += d.id === 'bear' && rd() < 0.4 ? 2 : 1; kills.push(d.n); }
+  if (hurt === 1 && cls === 'priest' && rd() < 0.5) { hurt = 0; sum.push('回程用治療術把傷口收了'); }
+  S.res.food += L.food; S.res.hide += L.hide; S.res.mats += L.mats; if (hurt) S.lord.hurt = Math.max(S.lord.hurt, hurt);
+  var head = hurt === 2 ? '被打倒、空手逃回' : (kills.length ? '打到' + kills.join('、') : '空手而回');
   var res = '出獵結果：' + head + '。糧食 +' + L.food + (L.hide ? '、毛皮 +' + L.hide : '') + (L.mats ? '、魔獸素材 +' + L.mats : '') + '。' +
-    (d.hurt === 2 ? '領主本人受了重傷，接下來兩天各少一個行動點。' : d.hurt === 1 ? '領主本人受了輕傷，明天少一個行動點。' : '領主沒有受傷。') + '過程：' + (H.sum || []).join('；') + '。';
-  note(S, '領主到' + where + '出獵：' + head + '，糧食 +' + L.food + (L.mats ? '、素材 +' + L.mats : '') + (d.hurt ? '，受傷' : ''));
-  S.hunt = null; S.place = '東村口';
-  return { ok: true, text: '【出獵】我帶著武器進' + where + '打獵，傍晚前從東村口回到村裡。', result: res };
+    (hurt === 2 ? '領主本人受了重傷，接下來兩天各少一個行動點。' : hurt === 1 ? '領主本人受了輕傷，明天少一個行動點。' : '領主沒有受傷。') + '過程：' + sum.join('；') + '。';
+  note(S, '領主到' + where + '出獵：' + head + '，糧食 +' + L.food + (L.mats ? '、素材 +' + L.mats : '') + (hurt ? '，受傷' : ''));
+  S.place = '東村口';
+  return { ok: true, text: '【出獵】我帶著武器進' + where + '打獵，傍晚前從東村口回到村裡。', result: res, loot: L, hurt: hurt };
 }
 
 /* ---------- 升格 ---------- */
@@ -436,7 +382,6 @@ function gateMiss(S) {
 
 /* ---------- 結束一天 ---------- */
 function endDay(S) {
-  if (S.hunt) { if (!S.hunt.done) huntEnd(S, 'retreat'); huntFinish(S); }
   var rep = { day: S.day, lines: [], narrate: [] }, p = production(S), rnd = rng(hash(S.seed + '|night|' + S.day));
   function L(t, nar) { rep.lines.push(t); if (nar) rep.narrate.push(t); }
   /* 自動出獵 */
@@ -454,7 +399,7 @@ function endDay(S) {
   /* 工程 */
   var crew = S.assign.build, bonus = FOREMEN.filter(function (f) { return onPost(S, f.id, 'build'); }).length;
   S.q.forEach(function (x) { var pr = Math.min(1, crew / CFG.buildCrew); crew = Math.max(0, crew - CFG.buildCrew); if (pr > 0 && bonus > 0) { pr += 0.5; bonus--; } x.left = Math.max(0, x.left - pr); if (pr === 0) L(B[x.k].n + '工地沒有人，今天停工'); });
-  S.q = S.q.filter(function (x) { if (x.left > 0) return true; if (B[x.k].multi) S.b[x.k] = (S.b[x.k] || 0) + 1; else S.has[x.k] = 1; L(B[x.k].n + '完工'); return false; });
+  S.q = S.q.filter(function (x) { if (x.left > 0) return true; var bd = B[x.k]; if (bd.multi) S.b[x.k] = (S.b[x.k] || 0) + 1; else if (bd.up) S.lv[bd.up] = lv2(S, bd.up) + 1; else S.has[x.k] = 1; L(bd.n + '完工', true); return false; });
   /* 民兵 */
   if (S.mil < Math.min(milCap(S), Math.floor(S.pop * 0.25))) { S.mil++; L('一名村民完成訓練，加入民兵（共 ' + S.mil + ' 人）'); }
   /* 襲擊 */
@@ -475,7 +420,7 @@ function endDay(S) {
   var morning = [];
   if (S.pop < popCap(S) && rnd() < CFG.immig * (S.has.chief2 ? 1.2 : 1) * (1 + nPost(S, 'office') * 0.2) * (net < 0 ? 0.3 : 1)) { S.pop++; morning.push('一名流民在村裡落腳（人口 ' + S.pop + '）'); }
   if (caravanDay(S, S.day)) {
-    var iron = 8 + nPost(S, 'weave') * 2, sw = Math.floor(S.res.hide / CFG.hideRate); S.res.iron += iron + sw; S.res.hide -= sw * CFG.hideRate;
+    var iron = 8 + nPost(S, 'weave') * 2, hr = S.has.leather2 ? 2 : CFG.hideRate, sw = Math.floor(S.res.hide / hr); S.res.iron += iron + sw; S.res.hide -= sw * hr;
     S.caravan = { offer: S.has.market ? 2 : 1, bought: 0, met: false }; if (S.has.market) S.trades++;
     var cv = '商隊抵達西村口，只停留今天：帶來鐵 ' + iron + (sw ? '，毛皮另換到鐵 ' + sw : '') + '；可以買 ' + S.caravan.offer + ' 人';
     morning.push(cv); rep.narrate.push(cv);
@@ -520,7 +465,7 @@ var API = { VER: VER, CFG: CFG, B: B, FOREMEN: FOREMEN, POSTS: POSTS, CLASSES: C
   housing: housing, wellCap: wellCap, popCap: popCap, milCap: milCap, labor: labor, defense: defense, slots: slots, used: used, idle: idle, buildNeed: buildNeed,
   production: production, planNet: planNet, nextRaid: nextRaid, raidForecast: raidForecast, raidIndex: raidIndex, raidStrength: raidStrength, caravanDay: caravanDay,
   setAssign: setAssign, autoAssign: autoAssign, clampAssign: clampAssign, setPost: setPost, buildCheck: buildCheck, startBuild: startBuild, buildList: buildList, costText: costText,
-  HUNT: HUNT, ENEMY: ENEMY, SKILL: SKILL, CARDS: CARDS, ATK: ATK, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, huntAct: huntAct, huntFinish: huntFinish, intentText: intentText, enMax: enMax,
+  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
   presence: presence, placeOf: placeOf, act: act, migrate: migrate, nPost: nPost, gateMiss: gateMiss, endDay: endDay, stateBlock: stateBlock, dayEndMessage: dayEndMessage, actionMessage: actionMessage, fmt: fmt };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else G.HMCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);

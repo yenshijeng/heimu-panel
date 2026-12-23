@@ -9,25 +9,11 @@ function inv(S, tag) {
   ok(S.ap >= 0 && S.ap <= 3, tag + ' 行動點異常');
   ok(S.q.length <= C.CFG.queue, tag + ' 佇列超過');
 }
-function huntBot(S, zone) {
-  var r = C.act(S, { k: 'hunt', zone: zone }); if (r.err) return r;
-  var guard = 0;
-  while (S.hunt && !S.hunt.done && guard++ < 80) {
-    var H = S.hunt, e = H.e, sk = C.SKILL[S.lord.cls], a = 'attack';
-    if (H.hp <= 7 && e.atk) a = S.lord.cls === 'priest' && H.en >= 2 ? 'heal' : 'retreat';
-    else if (e.intent === 'heavy') a = S.lord.cls === 'warrior' && H.en >= 1 ? 'parry' : S.lord.cls === 'priest' && H.en >= 2 && !H.shield ? 'ward' : S.lord.cls === 'mage' && H.en >= 2 ? 'ice' : 'defend';
-    else if (S.lord.cls === 'mage' && e.atk >= 5 && H.en >= 2 && !e.stun && e.hp > 8 && H.turn === 1) a = 'ice';
-    else if (S.lord.cls === 'mage' && zone === 'mid' && !H.scan && H.en >= 1 && e.mat) a = 'scan';
-    else if (H.en >= 2) a = sk[0].id === 'heal' ? 'banish' : sk[0].id;
-    var x = C.huntAct(S, a); if (x.err) { ok(false, '出獵動作失敗 ' + a + ' ' + x.err); break; }
-  }
-  ok(guard < 80, '出獵沒有卡死');
-  return C.huntFinish(S);
-}
+function huntBot(S, zone) { return C.act(S, { k: 'hunt', zone: zone }); }
 // 0. 出獵校準
 ['warrior', 'mage', 'priest'].forEach(function (cls) { ['edge', 'mid'].forEach(function (z) {
   var food = 0, mats = 0, hurt = 0, down = 0, N = 400;
-  for (var i = 0; i < N; i++) { var T = C.newGame('h' + cls + z + i, { cls: cls }); T.has.hut2 = 1; var f0 = T.res.food; var r = huntBot(T, z); food += T.res.food - f0; mats += T.res.mats; if (T.lord.hurt) hurt++; if (T.lord.hurt === 2) down++; inv(T, 'hunt'); ok(!T.hunt, '結束後清掉狩獵狀態'); }
+  for (var i = 0; i < N; i++) { var T = C.newGame('h' + cls + z + i, { cls: cls }); T.has.hut2 = 1; T.tut = -1; var f0 = T.res.food; var r = huntBot(T, z); ok(r.ok && r.text.indexOf('【出獵】') === 0 && r.result.indexOf('過程：') > 0, '出獵直接出結果'); food += T.res.food - f0; mats += T.res.mats; if (T.lord.hurt) hurt++; if (T.lord.hurt === 2) down++; inv(T, 'hunt'); }
   console.log(' 出獵 ' + cls + ' ' + z + '：糧食 ' + (food / N).toFixed(1) + '、素材 ' + (mats / N).toFixed(2) + '、受傷 ' + Math.round(hurt / N * 100) + '%（重傷 ' + Math.round(down / N * 100) + '%）');
 }); });
 // 1. 開局
@@ -58,16 +44,31 @@ var msg = C.actionMessage(S, { text: 'x', result: 'y' }); ok(msg.indexOf('[[HMS]
 // 5. 日結
 var rep = C.endDay(S); ok(S.day === 2 && S.ap === 3, '換日'); ok(rep.lines.length > 0, '有日結'); inv(S, '第2天');
 ok(C.dayEndMessage(S, rep).indexOf('【日結】') === 0, '日結訊息');
+// 5b. 等級與新升級
+(function () {
+  var T = C.newGame('lv', { cls: 'warrior' }); T.res = { food: 500, wood: 900, stone: 900, iron: 90, hide: 6, mats: 0 };
+  ok(C.housing(T) === 20, '開局住房 20'); ok(C.startBuild(T, 'house').ok && C.buildCheck(T, 'house').err, '房屋只剩一塊地，蓋了就滿');
+  ok(C.startBuild(T, 'upHouse').ok, '可以升級房屋'); C.autoAssign(T); C.endDay(T); C.endDay(T); C.endDay(T);
+  ok(T.b.house === 6 && T.lv.house === 1 && C.housing(T) === 26, '6 座其中 1 座 Lv2 → 住房 26，實際 ' + C.housing(T));
+  T.q = []; var p0 = C.production(T); T.lv.farm = 1; var p1 = C.production(T); ok(p1.food > p0.food, '農田 Lv2 產量變多');
+  T.has.mill2 = 1; ok(C.production(T).food > p1.food, '磨坊 Lv2 加糧'); T.has.kitchen2 = 1; ok(C.production(T).eat < p1.eat, '大廚房 Lv2 省糧');
+  ok(C.slots(T, 'sheep') === 1, '羊圈 1 工位'); T.has.sheep2 = 1; ok(C.slots(T, 'sheep') === 2, '羊圈 Lv2 2 工位');
+  T.has.smith2 = 1; C.startBuild(T, 'market'); ok(T.q[T.q.length - 1].left === 2, '鐵匠鋪 Lv2 工期 −1');
+  T.lv = { house: 6, farm: 0, lumber: 0, quarry: 0 }; ok(C.buildCheck(T, 'upHouse').err, '全部 Lv2 後不能再升');
+  ok(C.migrate({ v: 2, b: { house: 5, farm: 2, lumber: 2, quarry: 2 }, has: {}, q: [], assign: { farm: 0, lumber: 0, quarry: 0, sheep: 0, build: 0 }, pop: 18, mil: 3, res: {}, post: {}, hurt: {} }).lv.house === 0, '舊存檔補等級欄位');
+})();
 // 6. 確定性：同種子同操作結果相同
-function play(seed, verbose) {
+function play(seed, verbose, smart) {
   var S = C.newGame(seed, { cls: 'warrior' }), done = 0;
   for (var d = 1; d <= 60 && !done; d++) {
     var want = [];
     if (!S.has.well2 && S.pop >= C.wellCap(S) - 4) want.push('well2');
-    if (C.housing(S) < 28 && S.pop >= C.housing(S) - 2) want.push('house');
+    var hk = C.buildCheck(S, 'house').err && /用完/.test(C.buildCheck(S, 'house').err) ? 'upHouse' : 'house';
+    if (C.housing(S) < 28 && S.pop >= C.housing(S) - 2) want.push(hk);
     ['market', 'barracks', 'tower', 'chief2', 'well2', 'hut2'].forEach(function (k) { want.push(k); });
-    if (C.housing(S) < 28) want.push('house');
-    if (C.planNet(S) < 6 && S.assign.farm >= C.slots(S, 'farm')) want.unshift('farm');
+    if (C.housing(S) < 28) want.push(hk);
+    if (C.planNet(S) < 6 && S.assign.farm >= C.slots(S, 'farm')) want.unshift(/用完/.test(C.buildCheck(S, 'farm').err || '') ? 'upFarm' : 'farm');
+    if (smart) { if (S.day > 4) want.push('upLumber'); if (S.day > 8) want.push('mill2', 'kitchen2', 'smith2'); }
     want.forEach(function (k) { if (C.buildCheck(S, k).ok) C.startBuild(S, k); });
     C.autoAssign(S);
     if (C.raidIndex(S.day) >= 0) C.act(S, { k: 'brace' });
@@ -88,5 +89,7 @@ days.sort(function (x, y) { return x - y; });
 console.log('機器人升聚落：中位 ' + days[50] + '、最早 ' + days[0] + '、最晚 ' + days[99] + '、未達 ' + days.filter(function (d) { return d === 99; }).length + '；襲擊失守合計 ' + lost);
 ok(days[50] >= 16 && days[50] <= 26, '中位數應在 16～26 天，實際 ' + days[50]);
 ok(days[99] < 99, '全部都要能升格');
+var d2 = []; for (var i3 = 0; i3 < 100; i3++) d2.push(play('s' + i3, false, true).day || 99); d2.sort(function (x, y) { return x - y; });
+console.log('會用升級的機器人：中位 ' + d2[50] + '、最早 ' + d2[0] + '、最晚 ' + d2[99]);
 if (process.argv[2]) play(process.argv[2], true);
 console.log(pass + ' 通過，' + fail + ' 失敗'); process.exit(fail ? 1 : 0);
