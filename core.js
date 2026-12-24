@@ -2,7 +2,7 @@
  * 所有數字只在這裡；介面與 AI 都不自己算。 */
 (function (G) {
 'use strict';
-var VER = '2.3.1';
+var VER = '2.4.0';
 var CFG = {
   laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
   jobs: {
@@ -234,14 +234,21 @@ function buildCheck(S, k) {
 function startBuild(S, k) {
   var c = buildCheck(S, k); if (!c.ok) return c; var d = B[k];
   S.res.wood -= d.cost[0]; S.res.stone -= d.cost[1]; S.res.iron -= d.cost[2];
-  S.q.push({ k: k, left: Math.max(1, d.cost[3] - (S.has.smith2 ? 1 : 0)), id: S.day + '-' + S.q.length + '-' + k });
+  var item = { k: k, left: Math.max(1, d.cost[3] - (S.has.smith2 ? 1 : 0)), id: S.day + '-' + S.q.length + '-' + k, from: { lumber: 0, quarry: 0 } }; S.q.push(item);
   var free = Math.min(CFG.buildCrew, idle(S)), moved = [];
   while (free + moved.length < CFG.buildCrew) { /* 人手都排滿了：從伐木場、採石場人多的那邊調人到工地 */
-    var from = S.assign.lumber >= S.assign.quarry ? 'lumber' : 'quarry'; if (S.assign[from] <= 0) break; S.assign[from]--; moved.push(CFG.jobs[from].n);
+    var from = S.assign.lumber >= S.assign.quarry ? 'lumber' : 'quarry'; if (S.assign[from] <= 0) break; S.assign[from]--; item.from[from]++; moved.push(CFG.jobs[from].n);
   }
   var crew = free + moved.length; S.assign.build += crew;
   note(S, '開工：' + d.n + (crew < CFG.buildCrew ? '（工地只有 ' + crew + ' 人）' : ''));
   return { ok: true, crew: crew, moved: moved };
+}
+function buyMax(S) { /* 今天最多買得起幾個人，以及買不起的原因 */
+  if (!S.caravan) return { n: 0, why: '' };
+  var left = S.caravan.offer - S.caravan.bought, room = popCap(S) - S.pop, n = 0, food = S.res.food, pop = S.pop;
+  while (n < left && n < room && food >= CFG.slave.food + pop * CFG.slave.keep) { food -= CFG.slave.food; pop++; n++; }
+  var why = n >= left ? '' : n >= room ? '住房或水井容量已滿' : '糧食不夠：每人 ' + CFG.slave.food + '，買完還要留 ' + (S.pop + n) * CFG.slave.keep + ' 給全村（現有 ' + Math.floor(S.res.food) + '）';
+  return { n: n, why: why };
 }
 function costText(c) { return '木' + c[0] + (c[1] ? ' 石' + c[1] : '') + (c[2] ? ' 鐵' + c[2] : ''); }
 function buildList(S) {
@@ -291,6 +298,7 @@ function act(S, a) {
     if (!S.caravan) return { err: '商隊今天不在村裡' };
     var n = Math.max(0, Math.min(a.n || 0, S.caravan.offer - S.caravan.bought));
     if (!S.caravan.met && (e = spend(S, 1))) return { err: e };
+    if (!S.caravan.met && S.has.market) { S.trades++; if (S.trades === 1) note(S, '第一次在市集接待商隊，往後商隊會把黑木村排進固定路線'); } /* 有市集後接待商隊才算一次市集交易 */
     S.caravan.met = true; S.place = '西村口';
     var got = 0;
     for (var i = 0; i < n; i++) { if (S.pop >= popCap(S) || S.res.food < CFG.slave.food + S.pop * CFG.slave.keep) break; S.res.food -= CFG.slave.food; S.pop++; got++; }
@@ -368,14 +376,14 @@ function huntRoll(S, zone) {
 /* ---------- 升格 ---------- */
 function gateMiss(S) {
   var g = CFG.gate, m = []; if (S.tier >= 1) return ['已經是聚落'];
-  if (S.pop < g.pop) m.push('人口 ' + S.pop + '/' + g.pop);
-  if (housing(S) < g.housing) m.push('住房 ' + housing(S) + '/' + g.housing);
+  if (S.pop < g.pop) m.push('人口 ' + S.pop + '/' + g.pop + (S.pop >= popCap(S) && popCap(S) < g.pop ? '（被' + (wellCap(S) < housing(S) ? '水井' : '住房') + '卡在 ' + popCap(S) + '）' : ''));
+  if (housing(S) < g.housing) m.push('住房可住 ' + housing(S) + '/' + g.housing + ' 人');
   if (defense(S) < g.def) m.push('防禦 ' + defense(S) + '/' + g.def);
   if (S.mil < g.mil) m.push('民兵 ' + S.mil + '/' + g.mil);
-  if (S.run < g.surplusDays) m.push('糧食盈餘連續 ' + S.run + '/' + g.surplusDays + ' 天');
+  if (S.run < g.surplusDays) m.push('糧食每天淨增 ' + g.surplus + ' 以上，連續 ' + S.run + '/' + g.surplusDays + ' 天');
   if (S.res.mats < g.mats) m.push('魔獸素材 ' + S.res.mats + '/' + g.mats);
   ['market', 'tower', 'barracks', 'chief2', 'well2'].forEach(function (k) { if (!S.has[k]) m.push(B[k].n); });
-  if (S.trades < 1) m.push('市集交易 0/1');
+  if (S.trades < 1) m.push(S.has.market ? '市集交易 0/1（商隊來時到西村口接待一次）' : '市集交易 0/1');
   if (S.res.wood < g.lump.wood || S.res.stone < g.lump.stone) m.push('升格費用 木' + g.lump.wood + ' 石' + g.lump.stone);
   return m;
 }
@@ -399,9 +407,15 @@ function endDay(S) {
   /* 工程 */
   var crew = S.assign.build, bonus = FOREMEN.filter(function (f) { return onPost(S, f.id, 'build'); }).length;
   S.q.forEach(function (x) { var pr = Math.min(1, crew / CFG.buildCrew); crew = Math.max(0, crew - CFG.buildCrew); if (pr > 0 && bonus > 0) { pr += 0.5; bonus--; } x.left = Math.max(0, x.left - pr); if (pr === 0) L(B[x.k].n + '工地沒有人，今天停工'); });
-  S.q = S.q.filter(function (x) { if (x.left > 0) return true; var bd = B[x.k]; if (bd.multi) S.b[x.k] = (S.b[x.k] || 0) + 1; else if (bd.up) S.lv[bd.up] = lv2(S, bd.up) + 1; else S.has[x.k] = 1; L(bd.n + '完工', true); return false; });
+  var back = { lumber: 0, quarry: 0 };
+  S.q = S.q.filter(function (x) { if (x.left > 0) return true; var bd = B[x.k]; if (bd.multi) S.b[x.k] = (S.b[x.k] || 0) + 1; else if (bd.up) S.lv[bd.up] = lv2(S, bd.up) + 1; else S.has[x.k] = 1; L(bd.n + '完工', true); if (x.from) { back.lumber += x.from.lumber || 0; back.quarry += x.from.quarry || 0; } return false; });
+  if (back.lumber || back.quarry) { /* 當初從伐木場、採石場調來的人，完工後自己回去上工 */
+    clampAssign(S); var went = [];
+    ['lumber', 'quarry'].forEach(function (j) { var n = Math.max(0, Math.min(back[j], slots(S, j) - S.assign[j], idle(S))); if (n > 0) { S.assign[j] += n; went.push(CFG.jobs[j].n + ' ' + n + ' 人'); } });
+    if (went.length) L('工地的人回去上工：' + went.join('、'));
+  }
   /* 民兵 */
-  if (S.mil < Math.min(milCap(S), Math.floor(S.pop * 0.25))) { S.mil++; L('一名村民完成訓練，加入民兵（共 ' + S.mil + ' 人）'); }
+  if (S.mil < Math.min(milCap(S), Math.floor(S.pop * 0.25), S.tier < 1 ? CFG.gate.mil : 99)) { /* 升格前練到門檻人數就停，免得人手都被抽去當兵 */ S.mil++; L('一名村民完成訓練，加入民兵（共 ' + S.mil + ' 人）'); }
   /* 襲擊 */
   var ri = raidIndex(S.day);
   if (ri >= 0) {
@@ -421,7 +435,7 @@ function endDay(S) {
   if (S.pop < popCap(S) && rnd() < CFG.immig * (S.has.chief2 ? 1.2 : 1) * (1 + nPost(S, 'office') * 0.2) * (net < 0 ? 0.3 : 1)) { S.pop++; morning.push('一名流民在村裡落腳（人口 ' + S.pop + '）'); }
   if (caravanDay(S, S.day)) {
     var iron = 8 + nPost(S, 'weave') * 2, hr = S.has.leather2 ? 2 : CFG.hideRate, sw = Math.floor(S.res.hide / hr); S.res.iron += iron + sw; S.res.hide -= sw * hr;
-    S.caravan = { offer: S.has.market ? 2 : 1, bought: 0, met: false }; if (S.has.market) S.trades++;
+    S.caravan = { offer: S.has.market ? 2 : 1, bought: 0, met: false };
     var cv = '商隊抵達西村口，只停留今天：帶來鐵 ' + iron + (sw ? '，毛皮另換到鐵 ' + sw : '') + '；可以買 ' + S.caravan.offer + ' 人';
     morning.push(cv); rep.narrate.push(cv);
   }
@@ -441,7 +455,7 @@ function packSave(S) {
   var mask = 0; HASKEYS.forEach(function (k, i) { if (S.has[k]) mask |= 1 << i; });
   return JSON.stringify([1, S.seq || 0, S.seed, S.day, S.ap, S.tier, S.pop, S.mil, S.lord.name, CLS.indexOf(S.lord.cls), S.lord.hurt,
     RESKEYS.map(function (k) { return Math.round(S.res[k] * 10); }), MULTI.map(function (k) { return S.b[k] || 0; }), MULTI.map(function (k) { return lv2(S, k); }), mask,
-    S.q.map(function (x) { return [BKEYS.indexOf(x.k), Math.round(x.left * 2), x.id, S.overseen[x.id] ? 1 : 0]; }), JOBS.map(function (k) { return S.assign[k] || 0; }),
+    S.q.map(function (x) { return [BKEYS.indexOf(x.k), Math.round(x.left * 2), x.id, S.overseen[x.id] ? 1 : 0, ((x.from && x.from.lumber) || 0) * 10 + ((x.from && x.from.quarry) || 0)]; }), JOBS.map(function (k) { return S.assign[k] || 0; }),
     FOREMEN.map(function (f) { return Math.max(0, f.posts.indexOf(S.post[f.id])); }).join(''), FOREMEN.map(function (f) { return Math.min(9, S.hurt[f.id] || 0); }).join(''),
     S.run, S.trades, Math.round((S.net || 0) * 10), S.caravan ? [S.caravan.offer, S.caravan.bought, S.caravan.met ? 1 : 0] : 0, S.braced ? 1 : 0, S.hunted || 0,
     [S.stats.raids || 0, S.stats.lost || 0, S.stats.bought || 0, S.stats.hunts || 0], S.tut, S.card || 0, (S.deck || []).join(','), [S.buff.def || 0, S.buff.days || 0], S.place]);
@@ -454,7 +468,7 @@ function unpackSave(code) {
   RESKEYS.forEach(function (k, j) { S.res[k] = Math.max(0, (a[11][j] || 0) / 10); }); S.res.mats = Math.round(S.res.mats); S.res.hide = Math.round(S.res.hide);
   MULTI.forEach(function (k, j) { S.b[k] = Math.max(0, Math.min(B[k].max, a[12][j] | 0)); S.lv[k] = Math.max(0, Math.min(S.b[k], a[13][j] | 0)); });
   S.has = {}; HASKEYS.forEach(function (k, j) { if (a[14] & (1 << j)) S.has[k] = 1; });
-  S.q = []; S.overseen = {}; (a[15] || []).slice(0, CFG.queue).forEach(function (x) { var k = BKEYS[x[0]]; if (!k) return; S.q.push({ k: k, left: Math.max(0, x[1] / 2), id: String(x[2]) }); if (x[3]) S.overseen[String(x[2])] = 1; });
+  S.q = []; S.overseen = {}; (a[15] || []).slice(0, CFG.queue).forEach(function (x) { var k = BKEYS[x[0]]; if (!k) return; S.q.push({ k: k, left: Math.max(0, x[1] / 2), id: String(x[2]), from: { lumber: Math.floor((x[4] || 0) / 10), quarry: (x[4] || 0) % 10 } }); if (x[3]) S.overseen[String(x[2])] = 1; });
   JOBS.forEach(function (k, j) { S.assign[k] = Math.max(0, a[16][j] | 0); });
   FOREMEN.forEach(function (f, j) { S.post[f.id] = f.posts[+String(a[17]).charAt(j)] || f.posts[0]; var h = +String(a[18]).charAt(j) || 0; if (h) S.hurt[f.id] = h; else delete S.hurt[f.id]; });
   S.run = a[19] | 0; S.trades = a[20] | 0; S.net = (a[21] || 0) / 10; S.caravan = a[22] ? { offer: a[22][0] | 0, bought: a[22][1] | 0, met: !!a[22][2] } : null; S.braced = !!a[23]; S.hunted = a[24] | 0;
@@ -493,7 +507,7 @@ var API = { VER: VER, CFG: CFG, B: B, FOREMEN: FOREMEN, POSTS: POSTS, CLASSES: C
   housing: housing, wellCap: wellCap, popCap: popCap, milCap: milCap, labor: labor, defense: defense, slots: slots, used: used, idle: idle, buildNeed: buildNeed,
   production: production, planNet: planNet, nextRaid: nextRaid, raidForecast: raidForecast, raidIndex: raidIndex, raidStrength: raidStrength, caravanDay: caravanDay,
   setAssign: setAssign, autoAssign: autoAssign, clampAssign: clampAssign, setPost: setPost, buildCheck: buildCheck, startBuild: startBuild, buildList: buildList, costText: costText,
-  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, packSave: packSave, unpackSave: unpackSave, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
+  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, buyMax: buyMax, packSave: packSave, unpackSave: unpackSave, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
   presence: presence, placeOf: placeOf, act: act, migrate: migrate, nPost: nPost, gateMiss: gateMiss, endDay: endDay, stateBlock: stateBlock, dayEndMessage: dayEndMessage, actionMessage: actionMessage, fmt: fmt };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else G.HMCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);

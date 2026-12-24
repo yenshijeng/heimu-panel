@@ -98,4 +98,25 @@ console.log('會用升級的機器人：中位 ' + d2[50] + '、最早 ' + d2[0]
 console.log('存檔碼最長 ' + maxCode + ' 字'); ok(maxCode < 420, '存檔碼要短');
 ok(C.unpackSave('壞掉') === null && C.unpackSave('[2,1]') === null, '壞的存檔碼不會當掉');
 if (process.argv[2]) play(process.argv[2], true);
+// 5c 完工後調去的人自己回去；買人上限
+(function () {
+  var S = C.newGame('back', { cls: 'warrior' }); S.tut = 0; C.autoAssign(S); S.res.wood = 200; S.res.stone = 200;
+  var l0 = S.assign.lumber, q0 = S.assign.quarry, r = C.startBuild(S, 'house');
+  ok(r.ok && r.moved.length === 2 && S.assign.lumber + S.assign.quarry === l0 + q0 - 2, '開工從伐木場、採石場調 2 人');
+  var T = C.unpackSave(C.packSave(S)); ok(T.q[0].from.lumber + T.q[0].from.quarry === 2, '存檔碼記得調了幾個人');
+  for (var i = 0; i < 4 && S.q.length; i++) C.endDay(S);
+  ok(!S.q.length && S.assign.lumber === l0 && S.assign.quarry === q0, '完工後人回到原崗位 ' + S.assign.lumber + '/' + l0 + ' ' + S.assign.quarry + '/' + q0);
+  S.caravan = { offer: 2, bought: 0, met: false }; S.res.food = 80; var bm = C.buyMax(S);
+  ok(bm.n === 0 && /糧食不夠/.test(bm.why), '糧食不夠時買人上限 0 並說明原因');
+  S.res.food = 60 + S.pop * 4; ok(C.buyMax(S).n >= 1 || /住房/.test(C.buyMax(S).why), '糧食夠就能買');
+})();
+// 5d 市集交易要接待商隊才算；升格前民兵練到門檻就停
+(function () {
+  var S = C.newGame('trade', { cls: 'warrior' }); S.tut = 0; S.has.market = 1; S.caravan = { offer: 2, bought: 0, met: false };
+  ok(S.trades === 0 && C.gateMiss(S).some(function (t) { return /市集交易/.test(t); }), '商隊只是來了不算市集交易');
+  C.act(S, { k: 'caravan', n: 0 }); ok(S.trades === 1, '接待商隊算一次市集交易'); C.act(S, { k: 'caravan', n: 0 }); ok(S.trades === 1, '同一天再按不重複算');
+  var T = C.newGame('mil', { cls: 'warrior' }); T.tut = 0; T.has.barracks = 1; T.pop = 40; T.res.food = 9999; C.autoAssign(T);
+  for (var i = 0; i < 12; i++) C.endDay(T); ok(T.mil === C.CFG.gate.mil, '升格前民兵停在門檻 ' + T.mil);
+  T.tier = 1; for (i = 0; i < 6; i++) C.endDay(T); ok(T.mil > C.CFG.gate.mil, '升格後繼續訓練 ' + T.mil);
+})();
 console.log(pass + ' 通過，' + fail + ' 失敗'); process.exit(fail ? 1 : 0);
