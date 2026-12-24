@@ -1,7 +1,7 @@
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.8.0';
+var C = window.HMCore, UIVER = '2.8.1';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */

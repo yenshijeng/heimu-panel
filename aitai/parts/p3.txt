@@ -1,3 +1,4 @@
+tion aitStore() {
   var mem = {}, chat = '', timer = 0, K = { mode: 'aitai', onError: null, lastError: null };
   function key() { return 'hm:c:' + chat; }
   function flushNow() { timer = 0; if (!chat) return; AIT.storage.set(key(), JSON.stringify(mem)).then(function (r) { if (r && r.ok === false) { K.lastError = { msg: r.error || '存不進去' }; if (K.onError) K.onError(K.lastError); } }); }
@@ -277,4 +278,4 @@ function pageWork() {
 function pageBuild() {
   var h = '<div class="card"><h3>進行中的工程（最多 ' + C.CFG.queue + ' 件）</h3>';
   if (!S.q.length) h += '<p class="muted">沒有工程。</p>';
-  S.q.forEach(function (x, i) { h += '<div class="job"><span class="jn">' + C.B[x.k].n + '</span><b>剩 ' + C.fmt(x.left) + ' 天</b>' + btn('oversee', S.overseen
+  S.q.forEach(function (x, i) { h += '<div class="job"><span class="jn">' + C.B[x.k].n + '</span><b>剩 ' + C.fmt(x.left) + ' 天</b>' + btn('ov
