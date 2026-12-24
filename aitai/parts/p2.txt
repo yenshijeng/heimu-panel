@@ -1,4 +1,9 @@
-ue, text: '【監工】我到工地盯' + B[x.k].n + '的進度，自己也下去搬料。', result: B[x.k].n + '工期 −1 天，還剩 ' + fmt(x.left) + ' 天' };
+沒有這件工程' };
+    if (S.overseen[x.id]) return { err: '這件工程今天已經監過工了' };
+    if ((e = spend(S, 1))) return { err: e };
+    S.overseen[x.id] = 1; x.left = Math.max(0, x.left - 1); S.place = '村中心工地';
+    note(S, '領主親自監工：' + B[x.k].n + '（剩 ' + fmt(x.left) + ' 天）');
+    return { ok: true, text: '【監工】我到工地盯' + B[x.k].n + '的進度，自己也下去搬料。', result: B[x.k].n + '工期 −1 天，還剩 ' + fmt(x.left) + ' 天' };
   }
   if (a.k === 'hunt') return huntRoll(S, a.zone === 'mid' ? 'mid' : 'edge');
   if (a.k === 'patrol') {
@@ -280,7 +285,7 @@ G.HMMap = M;
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.10.1';
+var C = window.HMCore, UIVER = '2.13.0';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
@@ -341,9 +346,4 @@ function sendToAI(text, shown) {
     var pre = preSnap; preSnap = null; aitSend(line, block, pre);
   }
   else if (EMB) { post({ t: 'fill', text: text, send: true, keep: true }); busy = true; }
-  else storyPush({ k: 'sys', t: '（獨立開啟：這則訊息沒有送給 AI）' });
-  if (window.innerWidth < 900) tab = 'story'; mapSel = '';
-  save(); render();
-}
-/* 每次會送訊息的行動，把「行動前的帳本」綁在那則玩家訊息上；對話回溯時照著退回 */
-function snapAdd(pre) { var a = J('snaps') || []; a = a.filter(function (x) { return x.id; }); a.
+  

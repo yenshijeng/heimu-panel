@@ -1,4 +1,9 @@
-push({ id: '', s: pre }); KS.set('snaps', JSON.stringify(a.slice(-12))); }
+else storyPush({ k: 'sys', t: '（獨立開啟：這則訊息沒有送給 AI）' });
+  if (window.innerWidth < 900) tab = 'story'; mapSel = '';
+  save(); render();
+}
+/* 每次會送訊息的行動，把「行動前的帳本」綁在那則玩家訊息上；對話回溯時照著退回 */
+function snapAdd(pre) { var a = J('snaps') || []; a = a.filter(function (x) { return x.id; }); a.push({ id: '', s: pre }); KS.set('snaps', JSON.stringify(a.slice(-12))); }
 function snapDropPending() { var a = (J('snaps') || []).filter(function (x) { return x.id; }); KS.set('snaps', JSON.stringify(a)); }
 function codeIn(items) { for (var i = items.length - 1; i >= 0; i--) { if (items[i].role !== 'user') continue; var m = /【存檔】(\[[^\n]*\])/.exec(items[i].content || ''); if (m) return C.unpackSave(m[1]); } return null; }
 function snapSync(items, reason) {
@@ -120,7 +125,7 @@ function pageCard() {
 }
 function endDay() {
   if (busy) { toast('AI 還在回覆，等一下'); return; }
-  function go() { closeModal(); pushUndo(); var wasTut = S.tut >= 0; if (wasTut) S.tut = -1; var rep = C.endDay(S); if (wasTut) storyPush({ k: 'sys', t: '教學結束。魔獸第 7 天第一次來襲，晨報會提前預告；升格條件列在「村莊」頁。' }); lastRep = rep; sendToAI(C.dayEndMessage(S, rep), '【日結】第 ' + rep.day + ' 天結束'); storyPush({ k: 'res', t: rep.lines.concat(rep.morning).join('\n') }); tab = window.innerWidth < 760 ? 'story' : 'map'; mapSel = ''; save(); render(); arm(); }
+  function go() { closeModal(); pushUndo(); var wasTut = S.tut >= 0; if (wasTut) S.tut = -1; var rep = C.endDay(S); if (wasTut) storyPush({ k: 'sys', t: '教學結束。魔獸第 7 天第一次來襲，晨報會提前預告；升格條件列在「村莊」頁。' }); lastRep = rep; sendToAI(C.dayEndMessage(S, rep), '【日結】第 ' + rep.day + ' 天結束'); storyPush({ k: 'res', t: rep.lines.concat(rep.morning).join('\n') }); tab = window.innerWidth < 760 ? 'story' : 'map'; mapSel = ''; mapFold = false; save(); render(); arm(); }
   var warn = [];
   if (S.ap > 0) warn.push('還有 ' + S.ap + ' 個行動點沒用');
   if (C.idle(S) > 0) warn.push('有 ' + C.idle(S) + ' 人沒派工');
@@ -162,6 +167,7 @@ function nextBar() {
   else t = '離聚落還差：' + miss.slice(0, 3).join('、') + (miss.length > 3 ? ' 等 ' + miss.length + ' 項' : '') + '。';
   return '<div class="tut next"><span><b>下一步</b>　' + esc(t) + '</span></div>';
 }
+function face(id) { return IMG('p_' + id) ? '<img class="fmini" src="' + IMG('p_' + id) + '" alt="" onerror="this.remove()">' : ''; } /* 人名旁的小頭像 */
 function capWhy() { var h = C.housing(S), w = C.wellCap(S); return w < h ? '水井' : '住房'; } /* 人口上限現在是被誰卡住 */
 function topBar() {
   var r = S.res, fc = C.raidForecast(S), ap = ''; for (var i = 0; i < C.CFG.ap; i++) ap += i < S.ap ? '●' : '○';
@@ -212,7 +218,7 @@ function pageWork() {
   var fixed = [];
   C.FOREMEN.forEach(function (f) { var hurt = S.hurt[f.id] > 0;
     if (f.posts.length < 2 && !hurt) { fixed.push(f.n + '：' + C.POSTS[S.post[f.id]].n + '（' + C.POSTS[S.post[f.id]].eff + '）'); return; }
-    h += '<div class="job"><span class="jn">' + f.n + '<small>' + f.role + '</small></span>' + (hurt ? '<span class="warn">休養中，還要 ' + S.hurt[f.id] + ' 天</span>' : '<select data-post="' + f.id + '">' + f.posts.map(function (p) { return '<option value="' + p + '"' + (S.post[f.id] === p ? ' selected' : '') + '>' + C.POSTS[p].n + '</option>'; }).join('') + '</select><span class="muted">' + C.POSTS[S.post[f.id]].eff + '</span>') + '</div>'; });
+    h += '<div class="job"><span class="jn hf">' + face(f.id) + '<span>' + f.n + '<small>' + f.role + '</small></span></span>' + (hurt ? '<span class="warn">休養中，還要 ' + S.hurt[f.id] + ' 天</span>' : '<select data-post="' + f.id + '">' + f.posts.map(function (p) { return '<option value="' + p + '"' + (S.post[f.id] === p ? ' selected' : '') + '>' + C.POSTS[p].n + '</option>'; }).join('') + '</select><span class="muted">' + C.POSTS[S.post[f.id]].eff + '</span>') + '</div>'; });
   h += '<p class="muted">固定崗位：' + fixed.join('；') + '</p>';
   return h + '</div>';
 }
@@ -290,5 +296,4 @@ function sheet() {
   if (t[0] === 'p') {
     var f = C.FOREMEN.filter(function (x) { return x.id === t[1]; })[0]; if (!f) return '';
     var away = C.POSTS[S.post[f.id]].away, hurt = S.hurt[f.id] > 0;
-    h += '<div class="shead">' + (IMG('p_' + f.id) ? '<img class="simg face" src="' + IMG('p_' + f.id) + '" alt="" onerror="this.remove()">' : '') + '<div><h3>' + f.n + '<small>　' + f.role + '</small></h3><p>現在：' + (hurt ? '<span class="warn">休養中，還要 ' + S.hurt[f.id] + ' 天</span>' : C.POSTS[S.post[f.id]].n + '（' + C.POSTS[S.post[f.id]].eff + '）｜' + C.placeOf(S, f.id)) + '</p></div></div>';
-    if (f.posts.length > 1 && !hurt) h += '<div class="job"><span class="jn">改派</span><select data-post="' + f.id + '">' + f.posts.map(function (q) { return '<opt
+    h += '<div class="shead">' + (IMG('p_' + f.id) ? '<img class="simg face" 

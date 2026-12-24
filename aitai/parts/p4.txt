@@ -1,4 +1,5 @@
-ion value="' + q + '"' + (S.post[f.id] === q ? ' selected' : '') + '>' + C.POSTS[q].n + '：' + C.POSTS[q].eff + '</option>'; }).join('') + '</select></div>';
+src="' + IMG('p_' + f.id) + '" alt="" onerror="this.remove()">' : '') + '<div><h3>' + f.n + '<small>　' + f.role + '</small></h3><p>現在：' + (hurt ? '<span class="warn">休養中，還要 ' + S.hurt[f.id] + ' 天</span>' : C.POSTS[S.post[f.id]].n + '（' + C.POSTS[S.post[f.id]].eff + '）｜' + C.placeOf(S, f.id)) + '</p></div></div>';
+    if (f.posts.length > 1 && !hurt) h += '<div class="job"><span class="jn">改派</span><select data-post="' + f.id + '">' + f.posts.map(function (q) { return '<option value="' + q + '"' + (S.post[f.id] === q ? ' selected' : '') + '>' + C.POSTS[q].n + '：' + C.POSTS[q].eff + '</option>'; }).join('') + '</select></div>';
     h += '<div class="row">' + btn('talkto', '找' + f.n + '談談<small>1 點</small>', busy || S.ap < 1 || hurt || (away && !hurt), 'pri', ' data-who="' + f.id + '"') + '</div>' + (away && !hurt ? '<p class="muted">出獵中，傍晚才回來；想談就先改派回村裡。</p>' : '');
     return h + '</div>';
   }
@@ -29,7 +30,7 @@ ion value="' + q + '"' + (S.post[f.id] === q ? ' selected' : '') + '>' + C.POSTS
   var here = null; S.q.forEach(function (x, qi) { var qp = qPos(x, qi); if (qp && qp.key === key) here = { x: x, qi: qi }; });
   if (here) h += '<p>施工中：' + C.B[here.x.k].n + '，剩 ' + C.fmt(here.x.left) + ' 天。</p>' + stepper('build') + '<div class="row">' + btn('oversee', S.overseen[here.x.id] ? '今天已監工' : '親自監工<small>1 點｜−1 天</small>', busy || S.overseen[here.x.id] || S.ap < 1, '', ' data-i="' + here.qi + '"') + '</div>';
   else if (upk) h += buildCard(upk, C.B[upk].multi || t[0] === 'u' ? '蓋' : '升級');
-  var pa = peopleFor(key); if (pa.length) h += '<p class="muted">在這裡的人：</p><div class="acts">' + pa.map(function (f3) { var hu = S.hurt[f3.id] > 0; return '<span class="grp">' + btn('msel', f3.n + '<small>' + (hu ? '休養中' : C.POSTS[S.post[f3.id]].n) + '</small>', false, '', ' data-s="p:' + f3.id + '"') + btn('talkto', '談談<small>1 點</small>', busy || S.ap < 1 || hu || !!C.POSTS[S.post[f3.id]].away, '', ' data-who="' + f3.id + '"') + '</span>'; }).join('') + '</div>';
+  var pa = peopleFor(key); if (pa.length) h += '<p class="muted">在這裡的人：</p><div class="acts">' + pa.map(function (f3) { var hu = S.hurt[f3.id] > 0; return '<span class="grp">' + btn('msel', '<span class="pf">' + face(f3.id) + '<span>' + f3.n + '<small>' + (hu ? '休養中' : C.POSTS[S.post[f3.id]].n) + '</small></span></span>', false, '', ' data-s="p:' + f3.id + '"') + btn('talkto', '談談<small>1 點</small>', busy || S.ap < 1 || hu || !!C.POSTS[S.post[f3.id]].away, '', ' data-who="' + f3.id + '"') + '</span>'; }).join('') + '</div>';
   return h + '</div>';
 }
 function render() {
@@ -41,10 +42,11 @@ function render() {
     var wide = window.innerWidth >= 900, TABS = (wide ? [] : [['story', '劇情']]).concat([['village', '村務'], ['work', '派工'], ['build', '建造'], ['more', '紀錄']]);
     if (tab === 'map' || (wide && tab === 'story')) tab = wide ? 'village' : 'story';
     if (S.card) { tab = 'village'; mapSel = ''; }
-    var pg = mapSel ? sheet() : S.card ? pageCard() : { village: pageVillage, work: pageWork, build: pageBuild, more: pageMore, story: pageStory }[tab]();
-    var tabs = '<div class="tabs">' + TABS.map(function (t) { return '<button data-a="tab" data-k="' + t[0] + '" class="' + (!mapSel && tab === t[0] ? 'sel' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    var side = wide && mapSel && !S.card; /* 寬版：建築卡片放左欄，蓋住劇情 */
+    var pg = mapSel && !side ? sheet() : S.card ? pageCard() : { village: pageVillage, work: pageWork, build: pageBuild, more: pageMore, story: pageStory }[tab]();
+    var tabs = '<div class="tabs">' + TABS.map(function (t) { return '<button data-a="tab" data-k="' + t[0] + '" class="' + ((side || !mapSel) && tab === t[0] ? 'sel' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
     h += topBar() + tutBar() + nextBar();
-    h += wide ? '<div class="wide"><div class="col">' + pageStory() + '</div><div class="col right">' + mapBlock() + tabs + '<div class="pg">' + pg + '</div></div></div>'
+    h += wide ? '<div class="wide"><div class="col">' + (side ? '<div class="pg side">' + sheet() + '<p class="muted sback">' + btn('mclose', '← 回到劇情') + '</p></div>' : pageStory()) + '</div><div class="col right">' + mapBlock() + tabs + '<div class="pg">' + pg + '</div></div></div>'
       : mapBlock() + tabs + '<div class="pg' + (!mapSel && tab === 'story' ? ' full' : '') + '">' + pg + '</div>';
   }
   if (modal) h += '<div class="mask"><div class="modal"><h3>' + esc(modal.title) + '</h3>' + modal.body + '<div class="row">' + modal.buttons.map(function (b, i) { return '<button data-a="modal" data-i="' + i + '" class="' + (i ? '' : 'pri') + '">' + esc(b[0]) + '</button>'; }).join('') + '</div></div></div>';
@@ -68,7 +70,7 @@ app.addEventListener('click', function (e) {
   else if (a === 'carry') { var ot = (KS.others || [])[+b.dataset.i]; if (ot) { KS.del('fresh'); S = C.migrate(JSON.parse(ot.save)); S.convId = KS.info.chat.id; story = []; lastRep = null; KS.del('undo'); preSnap = 'null'; save(); render(); arm(); sendToAI('【接續進度】我翻開領主帳本，接著之前的日子繼續。\n' + C.stateBlock(S, { digest: S.log.slice(-6) }), '【接續進度】'); } }
   else if (a === 'resend') { if (unsent && AIT) { var u2 = unsent; aitSend(u2.line, u2.block); render(); } }
   else if (a === 'tutskip') { S.tut = -1; save(); render(); }
-  else if (a === 'tab') { if (S.tut === 0 && b.dataset.k === 'work') { S.tut = 1; save(); } if (S.card) { toast('先決定眼前這件事'); return; } mapSel = ''; tab = b.dataset.k; if (tab === 'story') scrollStory = true; render(); }
+  else if (a === 'tab') { if (S.tut === 0 && b.dataset.k === 'work') { S.tut = 1; save(); } if (S.card) { toast('先決定眼前這件事'); return; } mapSel = ''; tab = b.dataset.k; mapFold = true; /* 點下方分頁時自動收起地圖，把空間讓給內容；要看地圖按「展開地圖」，每天早上也會自動展開 */ if (tab === 'story') scrollStory = true; render(); }
   else if (a === 'talk') { var ws = document.getElementById('who'); if (ws) talkWho = ws.value; if (doAct({ k: 'talk', who: talkWho }) && S.tut === 2) { S.tut = 3; save(); render(); } }
   else if (a === 'hunt') { var wasT = S.tut === 3; if (doAct({ k: 'hunt', zone: b.dataset.z }) && wasT) { S.tut = 4; save(); render(); } }
   else if (a === 'caravan') { var sel = document.getElementById('buyn'); doAct({ k: 'caravan', n: sel ? Math.min(Number(sel.value), C.buyMax(S).n) : 0 }); }

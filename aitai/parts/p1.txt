@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<!-- heimu-panel aitai build 20261224-2305 -->
-<script>window.HM_BUILD='20261224-2305';</script>
+<!-- heimu-panel aitai build 20261225-0038 -->
+<script>window.HM_BUILD='20261225-0038';</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>黑木村・領主帳本</title>
@@ -27,7 +27,7 @@ textarea{width:100%;resize:vertical}
 .acts{display:flex;flex-wrap:wrap;gap:8px}.acts button{text-align:left}.grp{display:inline-flex;gap:6px;align-items:stretch}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .job{display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px dashed #2c261b;flex-wrap:wrap}.job:last-of-type{border-bottom:0}.jn{min-width:82px}.jn small{display:block;color:var(--mut);font-size:11px}
-.step{width:32px;height:32px;padding:0;font-size:17px}.mend{margin-left:auto;display:flex;gap:8px}.job b{min-width:52px;text-align:center}
+.step{width:32px;height:32px;padding:0;font-size:17px}.mend{margin-left:auto;display:flex;gap:8px}.fmini{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:none}.pf{display:flex;align-items:center;gap:7px;text-align:left}.pf small{display:block}.jn.hf{display:flex;align-items:center;gap:7px;min-width:128px}.job b{min-width:52px;text-align:center}
 .bld{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #2c261b}.bld small{color:var(--mut);margin-left:6px}
 .cls{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}.cls button{flex:1;min-width:110px;text-align:left}label{display:block;margin-top:10px}label input{display:block;margin-top:4px;width:220px}
 .story{flex:1;overflow-y:auto;padding:12px 14px;min-height:0}.story p{margin:0 0 10px}.story .d{border-left:3px solid var(--gold);padding-left:10px;color:#f3e6c4}
@@ -44,7 +44,7 @@ textarea{width:100%;resize:vertical}
 .wide .col.right{display:flex;flex-direction:column;border-left:1px solid var(--line);padding:8px 8px 0}.wide .col.right .pg{padding:8px 2px}
 .shead{display:flex;gap:12px;align-items:flex-start}.shead>div{flex:1;min-width:0}.simg{width:84px;flex:none;border-radius:10px;background:#0003}.simg.face{width:64px;aspect-ratio:1;object-fit:cover;border-radius:50%}
 .mbar{padding:0 8px}
-.wide .col:first-child{flex:0 0 38%}
+.wide .col:first-child{flex:0 0 38%}.pg.side{padding:10px}.sback{margin:0;text-align:center}
 .mb.noimg::before,.mb.lot::before,.mb.spot::before{content:"";display:block;width:100%;aspect-ratio:4/3;border-radius:8px;background:#7a5d3a;border:2px solid #c9a56a;box-sizing:border-box}
 .mb.lot::before{background:#0003;border:2px dashed #e6dfd0aa}.mb.lot span{background:#2b3320;color:#dff0c8}
 .mb.spot::before{background:#0002;border:1px dashed #fff5;aspect-ratio:2/1}
@@ -355,9 +355,4 @@ function act(S, a) {
     return { ok: true, text: '【談話】我到' + S.place + '找' + f.n + '談' + (a.topic ? '：' + a.topic : '談今天的事') + '。', result: f.n + '今天的崗位：' + POSTS[S.post[f.id]].n };
   }
   if (a.k === 'oversee') {
-    var x = S.q[a.i]; if (!x) return { err: '沒有這件工程' };
-    if (S.overseen[x.id]) return { err: '這件工程今天已經監過工了' };
-    if ((e = spend(S, 1))) return { err: e };
-    S.overseen[x.id] = 1; x.left = Math.max(0, x.left - 1); S.place = '村中心工地';
-    note(S, '領主親自監工：' + B[x.k].n + '（剩 ' + fmt(x.left) + ' 天）');
-    return { ok: tr
+    var x = S.q[a.i]; if (!x) return { err: '
