@@ -1,4 +1,17 @@
-catch (e) {}
+  var mem = {}, chat = '', timer = 0, K = { mode: 'aitai', onError: null, lastError: null };
+  function key() { return 'hm:c:' + chat; }
+  function flushNow() { timer = 0; if (!chat) return; AIT.storage.set(key(), JSON.stringify(mem)).then(function (r) { if (r && r.ok === false) { K.lastError = { msg: r.error || '存不進去' }; if (K.onError) K.onError(K.lastError); } }); }
+  K.get = function (k) { return k in mem ? mem[k] : null; };
+  K.set = function (k, v) { if (k.indexOf('bak.') === 0) k = 'bak'; mem[k] = String(v); if (!timer) timer = setTimeout(flushNow, 400); };
+  K.del = function (k) { delete mem[k]; if (!timer) timer = setTimeout(flushNow, 400); };
+  K.flush = function () { if (timer) { clearTimeout(timer); flushNow(); } };
+  K.ready = AIT.ready().then(function (info) {
+    K.info = info; chat = (info && info.chat && info.chat.id) || 'x';
+    return AIT.storage.get(key()).then(function (raw) {
+      try { if (raw) mem = JSON.parse(raw) || {}; } catch (e) { mem = {}; }
+      /* 只留最近 8 段對話的存檔 */
+      return AIT.storage.get('hm:idx').then(function (ix) {
+        var list = []; try { list = JSON.parse(ix) || []; } catch (e) {}
         list = list.filter(function (c) { return c !== chat; }); list.push(chat);
         var drop = list.length > 8 ? list.splice(0, list.length - 8) : [];
         drop.forEach(function (c) { AIT.storage.remove('hm:c:' + c); });
@@ -264,11 +277,4 @@ function pageWork() {
 function pageBuild() {
   var h = '<div class="card"><h3>進行中的工程（最多 ' + C.CFG.queue + ' 件）</h3>';
   if (!S.q.length) h += '<p class="muted">沒有工程。</p>';
-  S.q.forEach(function (x, i) { h += '<div class="job"><span class="jn">' + C.B[x.k].n + '</span><b>剩 ' + C.fmt(x.left) + ' 天</b>' + btn('oversee', S.overseen[x.id] ? '今天已監工' : '親自監工<small>1 點｜−1 天</small>', busy || S.overseen[x.id] || S.ap < 1, '', ' data-i="' + i + '"') + '</div>'; });
-  h += '</div><div class="card"><h3>可以蓋的</h3>';
-  C.buildList(S).forEach(function (b) { if (b.done) return; h += '<div class="bld"><div><b>' + b.n + '</b>' + (b.have ? '<small>已有 ' + b.have + ' 座</small>' : '') + '<br><span class="muted">' + b.cost + '｜' + b.days + ' 天｜' + b.eff + '</span>' + (b.ok ? '' : '<br><span class="warn">' + esc(b.err) + '</span>') + '</div>' + btn('build', '開工', !b.ok, '', ' data-k="' + b.k + '"') + '</div>'; });
-  return h + '</div>';
-}
-function pageMore() {
-  return '<div class="card"><h3>帳本紀錄</h3><div class="log">' + S.log.slice().reverse().map(esc).join('<br>') + '</div></div>' +
-    '<div class="card"><h3>存檔</h3><div class="row">' + btn('undo', '復原上一步') + btn('export', '匯出存檔') + btn('import', '匯入存檔') + btn('newgame', '重新開始', false, 'warnb') + '</div><p class="muted">領主帳本 ' + UIVER + '・規則 ' + C.VER + '・存檔：' + (AIT ? '平台（跟著帳號）' : KS.mode) + '・版本 ' + BUILD + (AIT ? '・診斷：訊息 ' + diag.items + ' 則，玩家訊息' + (diag.attach ? '含' : '不含') + '附加資料' : '') + '</p></div>';
+  S.q.forEach(function (x, i) { h += '<div class="job"><span class="jn">' + C.B[x.k].n + '</span><b>剩 ' + C.fmt(x.left) + ' 天</b>' + btn('oversee', S.overseen

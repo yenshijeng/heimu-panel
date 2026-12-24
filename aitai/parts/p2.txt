@@ -1,4 +1,6 @@
-om = S.assign.lumber >= S.assign.quarry ? 'lumber' : 'quarry'; if (S.assign[from] <= 0) break; S.assign[from]--; moved.push(CFG.jobs[from].n);
+w, idle(S)), moved = [];
+  while (free + moved.length < CFG.buildCrew) { /* 人手都排滿了：從伐木場、採石場人多的那邊調人到工地 */
+    var from = S.assign.lumber >= S.assign.quarry ? 'lumber' : 'quarry'; if (S.assign[from] <= 0) break; S.assign[from]--; moved.push(CFG.jobs[from].n);
   }
   var crew = free + moved.length; S.assign.build += crew;
   note(S, '開工：' + d.n + (crew < CFG.buildCrew ? '（工地只有 ' + crew + ' 人）' : ''));
@@ -270,35 +272,37 @@ var M = {
   /* 固定建築：一開始就有 */
   /* 固定建築：一開始就有。圖檔 b_<名稱>_<等級>；up 是升到 Lv2 的工程代號；cabin 的等級跟著村子升格 */
   fixed: {
-    cabin:   { n: '領主木屋',   x: 16, y: 36, w: 11, img: 'b_cabin', tier: 1 },
-    chief:   { n: '村長屋',     x: 28, y: 38, w: 10, img: 'b_chief', up: 'chief2' },
-    kitchen: { n: '大廚房',     x: 38, y: 40, w: 9,  img: 'b_kitchen', up: 'kitchen2' },
-    smith:   { n: '鐵匠鋪',     x: 62, y: 40, w: 9,  img: 'b_smith', up: 'smith2' },
-    leather: { n: '皮革工坊',   x: 71, y: 38, w: 8,  img: 'b_leather', up: 'leather2' },
-    hut:     { n: '獵人小屋',   x: 81, y: 33, w: 8,  img: 'b_hut', up: 'hut2' },
-    well:    { n: '水井',       x: 46, y: 68, w: 6,  img: 'b_well', up: 'well2' },
-    mill:    { n: '磨坊',       x: 56, y: 72, w: 8,  img: 'b_mill', up: 'mill2' },
-    sheep:   { n: '羊圈',       x: 37, y: 80, w: 9,  img: 'b_sheep', up: 'sheep2', job: 'sheep' },
-    egate:   { n: '東村口',     x: 95, y: 58, w: 8,  img: 'b_fence', up: 'fence2' },
-    wgate:   { n: '西村口',     x: 4,  y: 58, w: 7,  img: 'b_wgate', flat: 1 },
-    plaza:   { n: '村中心',     x: 50, y: 54, w: 6,  img: '' },
-    edge:    { n: '森林邊緣',   x: 92, y: 30, w: 8,  img: 'b_edge', flat: 1 },
-    mid:     { n: '森林中層',   x: 96, y: 13, w: 7,  img: 'b_mid', flat: 1 }
+    cabin:   { n: '領主木屋',   x: 9,  y: 46, w: 9.5, img: 'b_cabin', tier: 1 },
+    chief:   { n: '村長屋',     x: 21, y: 46, w: 8.5, img: 'b_chief', up: 'chief2' },
+    kitchen: { n: '大廚房',     x: 33, y: 46, w: 9,   img: 'b_kitchen', up: 'kitchen2' },
+    smith:   { n: '鐵匠鋪',     x: 58, y: 46, w: 7.5, img: 'b_smith', up: 'smith2' },
+    leather: { n: '皮革工坊',   x: 67, y: 46, w: 7,   img: 'b_leather', up: 'leather2' },
+    hut:     { n: '獵人小屋',   x: 76, y: 31, w: 7,   img: 'b_hut', up: 'hut2' },
+    well:    { n: '水井',       x: 42, y: 67, w: 4.5, img: 'b_well', up: 'well2' },
+    mill:    { n: '磨坊',       x: 46, y: 82, w: 7,   img: 'b_mill', up: 'mill2' },
+    sheep:   { n: '羊圈',       x: 29, y: 82, w: 10,  img: 'b_sheep', up: 'sheep2', job: 'sheep' },
+    egate:   { n: '東村口',     x: 95, y: 60, w: 8,   img: 'b_fence', up: 'fence2' },
+    wgate:   { n: '西村口',     x: 4,  y: 59, w: 8,   img: 'b_wgate', flat: 1 },
+    plaza:   { n: '村中心',     x: 47, y: 55, w: 6,   img: '' },
+    edge:    { n: '森林邊緣',   x: 93, y: 43, w: 10,  img: 'b_edge', flat: 1 },
+    mid:     { n: '森林中層',   x: 93, y: 21, w: 10,  img: 'b_mid', flat: 1 }
   },
   /* 只能蓋一座的建築的預留地（第一版只有 Lv1） */
   unique: {
-    market:   { x: 12, y: 78, w: 10, img: 'b_market' },
-    herb:     { x: 45, y: 36, w: 8,  img: 'b_herb' },
-    barracks: { x: 77, y: 52, w: 10, img: 'b_barracks' },
-    tower:    { x: 88, y: 47, w: 5,  img: 'b_tower' }
+    market:   { x: 14, y: 71, w: 10,  img: 'b_market' },
+    herb:     { x: 76, y: 46, w: 7.5, img: 'b_herb' },
+    barracks: { x: 64, y: 73, w: 12,  img: 'b_barracks' },
+    tower:    { x: 78, y: 72, w: 4.5, img: 'b_tower' }
   },
   /* 可以蓋多座的建築的地塊，照順序用；前面幾座先升 Lv2 */
   lots: {
-    house:  { w: 7, img: 'b_house',  up: 'upHouse',  at: [[18, 17], [26, 16], [34, 16], [42, 16], [50, 17], [58, 19]] },
-    farm:   { w: 10, img: 'b_farm',  up: 'upFarm',   job: 'farm',   at: [[49, 93], [60, 93], [71, 93]] },
-    lumber: { w: 8, img: 'b_lumber', up: 'upLumber', job: 'lumber', at: [[68, 14], [77, 12], [86, 15]] },
-    quarry: { w: 8, img: 'b_quarry', up: 'upQuarry', job: 'quarry', at: [[84, 78], [92, 72], [93, 86]] }
+    house:  { w: 7, img: 'b_house',  up: 'upHouse',  at: [[19, 31], [28, 31], [37, 31], [46, 31], [55, 31], [64, 31]] },
+    farm:   { w: 11, img: 'b_farm',  up: 'upFarm',   job: 'farm',   at: [[22, 99], [40, 99], [58, 99]] },
+    lumber: { w: 7.5, img: 'b_lumber', up: 'upLumber', job: 'lumber', at: [[47, 17], [57, 17], [67, 17]] },
+    quarry: { w: 9, img: 'b_quarry', up: 'upQuarry', job: 'quarry', at: [[93, 98], [93, 80], [73, 99]] }
   },
+  /* 每張貼圖裁邊後的原始寬高（tools/make_img.py 產生）；同一棟的 Lv2 依寬度比例放大，升級時不會跳 */
+  sz: {"b_barracks_1": [905, 529], "b_cabin_1": [692, 571], "b_cabin_2": [693, 797], "b_caravan": [769, 729], "b_chief_1": [709, 559], "b_chief_2": [801, 705], "b_edge": [860, 822], "b_farm_1": [925, 809], "b_farm_2": [921, 822], "b_fence_1": [761, 646], "b_fence_2": [608, 755], "b_herb_1": [708, 661], "b_house_1": [705, 603], "b_house_2": [746, 649], "b_hut_1": [666, 529], "b_hut_2": [777, 855], "b_kitchen_1": [776, 663], "b_kitchen_2": [757, 652], "b_leather_1": [725, 722], "b_leather_2": [909, 710], "b_lumber_1": [796, 659], "b_lumber_2": [861, 708], "b_market_1": [749, 565], "b_mid": [899, 904], "b_mill_1": [739, 829], "b_mill_2": [792, 833], "b_quarry_1": [859, 612], "b_quarry_2": [901, 672], "b_scaffold": [825, 615], "b_sheep_1": [899, 680], "b_sheep_2": [862, 614], "b_smith_1": [698, 686], "b_smith_2": [684, 821], "b_tower_1": [420, 858], "b_well_1": [578, 783], "b_well_2": [673, 776], "b_wgate": [817, 674]},
   /* 崗位所在地 → 地圖上的錨點 */
   place: { '領主木屋': 'cabin', '村長屋': 'chief', '大廚房': 'kitchen', '鐵匠鋪': 'smith', '皮革工坊': 'leather', '南側磨坊': 'mill', '水井邊': 'well', '羊圈': 'sheep',
     '森林邊緣': 'edge', '東村口': 'egate', '南側田地': 'farm:0', '大地家': 'house:0', '伐木場': 'lumber:0', '後山採石場': 'quarry:0', '村中心工地': 'site', '森林': 'mid', '養傷中': 'chief' }
@@ -311,22 +315,8 @@ G.HMMap = M;
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.7.0';
+var C = window.HMCore, UIVER = '2.8.0';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
 function aitStore() {
-  var mem = {}, chat = '', timer = 0, K = { mode: 'aitai', onError: null, lastError: null };
-  function key() { return 'hm:c:' + chat; }
-  function flushNow() { timer = 0; if (!chat) return; AIT.storage.set(key(), JSON.stringify(mem)).then(function (r) { if (r && r.ok === false) { K.lastError = { msg: r.error || '存不進去' }; if (K.onError) K.onError(K.lastError); } }); }
-  K.get = function (k) { return k in mem ? mem[k] : null; };
-  K.set = function (k, v) { if (k.indexOf('bak.') === 0) k = 'bak'; mem[k] = String(v); if (!timer) timer = setTimeout(flushNow, 400); };
-  K.del = function (k) { delete mem[k]; if (!timer) timer = setTimeout(flushNow, 400); };
-  K.flush = function () { if (timer) { clearTimeout(timer); flushNow(); } };
-  K.ready = AIT.ready().then(function (info) {
-    K.info = info; chat = (info && info.chat && info.chat.id) || 'x';
-    return AIT.storage.get(key()).then(function (raw) {
-      try { if (raw) mem = JSON.parse(raw) || {}; } catch (e) { mem = {}; }
-      /* 只留最近 8 段對話的存檔 */
-      return AIT.storage.get('hm:idx').then(function (ix) {
-        var list = []; try { list = JSON.parse(ix) || []; } 

@@ -1,7 +1,7 @@
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.7.0';
+var C = window.HMCore, UIVER = '2.8.0';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
@@ -321,8 +321,9 @@ function lvOf(key) { /* 這棟現在幾級 */
   return 1;
 }
 function imgOf(key) { var t = key.split(':'), d = t[0] === 'f' ? MP.fixed[t[1]] : t[0] === 'u' ? MP.unique[t[1]] : MP.lots[t[1]]; if (!d || !d.img) return ''; return d.flat ? d.img : d.img + '_' + lvOf(key); }
+function imgW(w, img) { var z = MP.sz || {}, m = /^(.*)_2$/.exec(img || ''); if (m && z[img] && z[m[1] + '_1']) return Math.round(w * z[img][0] / z[m[1] + '_1'][0] * 10) / 10; return w; }
 function mEl(key, a, img, label, cls) {
-  return '<button class="mb ' + (cls || '') + (img && !IMG(img) ? ' noimg' : '') + (mapSel === key ? ' on' : '') + '" data-a="msel" data-s="' + key + '" style="left:' + a.x + '%;top:' + a.y + '%;width:' + a.w + '%">' +
+  return '<button class="mb ' + (cls || '') + (img && !IMG(img) ? ' noimg' : '') + (mapSel === key ? ' on' : '') + '" data-a="msel" data-s="' + key + '" style="left:' + a.x + '%;top:' + a.y + '%;width:' + imgW(a.w, img) + '%;z-index:' + Math.round(a.y) + '">' +
     (img && IMG(img) ? '<img src="' + IMG(img) + '" alt="" onerror="this.parentNode.classList.add(\'noimg\');this.remove()">' : '') + '<span>' + label + '</span></button>';
 }
 function mapBlock() {
@@ -333,14 +334,14 @@ function mapBlock() {
   if (mapFold) return bar;
   var h = '<div class="mapwrap"><div class="map' + (S.tier >= 1 ? ' t2' : '') + '" id="map">' + (IMG(MP.base + '_' + (S.tier + 1)) ? '<img class="mbase" src="' + IMG(MP.base + '_' + (S.tier + 1)) + '" alt="" onerror="this.remove()">' : '');
   var qAt = {}; S.q.forEach(function (x, qi) { var p = qPos(x, qi); if (p) qAt[p.key] = { x: x, qi: qi, a: p.a }; });
-  for (k in MP.fixed) { var f = MP.fixed[k], fk = 'f:' + k, lab = f.n + (lvOf(fk) > 1 && !f.tier ? ' Lv2' : '');
+  for (k in MP.fixed) { var f = MP.fixed[k], fk = 'f:' + k, lab = f.n + (lvOf(fk) > 1 && !f.tier && !IMG(imgOf(fk)) ? ' Lv2' : ''); /* 有貼圖時等級看圖就知道，標籤不再加 Lv2 */
     if (k === 'egate' && fc && fc.known) lab = '⚠ ' + lab; if (k === 'mid' && !S.has.hut2) lab += '（未開放）'; if (qAt[fk]) lab += '（升級中）';
     h += mEl(fk, f, imgOf(fk), lab, (k === 'plaza' ? 'spot' : '') + (qAt[fk] ? ' work' : '')); }
   for (k in MP.unique) { var u = MP.unique[k], key = 'u:' + k;
     h += S.has[k] ? mEl(key, u, imgOf(key), C.B[k].n) : qAt[key] ? mEl(key, u, 'b_scaffold', C.B[k].n + '（施工）', 'work') : mEl(key, u, '', '＋ ' + C.B[k].n, 'lot'); }
   for (k in MP.lots) { var L = MP.lots[k], n = S.b[k] || 0, qn = S.q.filter(function (x) { return x.k === k; }).length;
     for (i = 0; i < L.at.length; i++) { var a = { x: L.at[i][0], y: L.at[i][1], w: L.w }, key2 = 'l:' + k + ':' + i;
-      if (i < n) h += mEl(key2, a, imgOf(key2), C.B[k].n + (lvOf(key2) > 1 ? ' Lv2' : '') + (qAt[key2] ? '（升級中）' : ''), qAt[key2] ? 'work' : '');
+      if (i < n) h += mEl(key2, a, imgOf(key2), C.B[k].n + (lvOf(key2) > 1 && !IMG(imgOf(key2)) ? ' Lv2' : '') + (qAt[key2] ? '（升級中）' : ''), qAt[key2] ? 'work' : '');
       else if (i < n + qn) h += mEl(key2, a, 'b_scaffold', C.B[k].n + '（施工）', 'work');
       else if (i === n + qn && i < C.B[k].max) h += mEl(key2, a, '', '＋ ' + C.B[k].n, 'lot'); } }
   if (S.caravan) h += mEl('f:wgate', { x: MP.fixed.wgate.x + 7, y: MP.fixed.wgate.y + 3, w: 8 }, 'b_caravan', '商隊', 'caravan');
@@ -461,6 +462,6 @@ KS.ready.then(function () {
   window.removeEventListener('message', earlyMsg); window.addEventListener('message', onHost);
   if (AIT) { if (S && KS.info && KS.info.chat) S.convId = KS.info.chat.id; aitInit(); }
   render(); post({ t: 'hello', ver: UIVER }); arm(); early.forEach(onHost); early = [];
-  window.__hm = { get S() { return S; }, C: C, KS: KS };
+  window.__hm = { get S() { return S; }, C: C, KS: KS, render: render };
 });
 })();
