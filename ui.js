@@ -1,7 +1,7 @@
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.13.0';
+var C = window.HMCore, UIVER = '2.14.0';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
@@ -69,6 +69,7 @@ function sendToAI(text, shown) {
 /* 每次會送訊息的行動，把「行動前的帳本」綁在那則玩家訊息上；對話回溯時照著退回 */
 function snapAdd(pre) { var a = J('snaps') || []; a = a.filter(function (x) { return x.id; }); a.push({ id: '', s: pre }); KS.set('snaps', JSON.stringify(a.slice(-12))); }
 function snapDropPending() { var a = (J('snaps') || []).filter(function (x) { return x.id; }); KS.set('snaps', JSON.stringify(a)); }
+var lastItems = [];
 function codeIn(items) { for (var i = items.length - 1; i >= 0; i--) { if (items[i].role !== 'user') continue; var m = /【存檔】(\[[^\n]*\])/.exec(items[i].content || ''); if (m) return C.unpackSave(m[1]); } return null; }
 function snapSync(items, reason) {
   var a = J('snaps') || []; if (!a.length || !items.length) return;   /* 一則訊息都沒有時不判斷，免得一打開就退回起點 */
@@ -110,7 +111,7 @@ function aitInit() {
     var items = (d && d.items) || [], last = items[items.length - 1];
     diag.items = items.length; diag.attach = items.some(function (m) { return m.role === 'user' && /panel-data|【帳本】/.test(m.content || ''); });
     diag.hms = items.some(function (m) { return m.role === 'user' && /【帳本】/.test(m.content || ''); });
-    snapSync(items, d && d.reason);
+    lastItems = items; snapSync(items, d && d.reason);
     if (!S && !KS.get('fresh')) { var rb = codeIn(items); if (rb) { S = rb; if (KS.info && KS.info.chat) S.convId = KS.info.chat.id; save(); arm(); toast('面板的存檔不在，已從對話紀錄重建到第 ' + S.day + ' 天'); } }
     if (!S) return;
     /* 劇情欄直接照對話最近幾則重建：回溯、重新生成、換裝置都不會對不上 */
@@ -296,7 +297,7 @@ function pageBuild() {
 }
 function pageMore() {
   return '<div class="card"><h3>帳本紀錄</h3><div class="log">' + S.log.slice().reverse().map(esc).join('<br>') + '</div></div>' +
-    '<div class="card"><h3>存檔</h3><div class="row">' + btn('undo', '復原上一步') + btn('export', '匯出存檔') + btn('import', '匯入存檔') + btn('newgame', '重新開始', false, 'warnb') + '</div><p class="muted">領主帳本 ' + UIVER + '・規則 ' + C.VER + '・存檔：' + (AIT ? '平台（跟著帳號）' : KS.mode) + '・版本 ' + BUILD + (AIT ? '・診斷：訊息 ' + diag.items + ' 則，玩家訊息' + (diag.attach ? '含' : '不含') + '附加資料' : '') + '</p></div>';
+    '<div class="card"><h3>存檔</h3><div class="row">' + btn('undo', '復原上一步') + btn('export', '匯出存檔') + btn('import', '匯入存檔') + (AIT ? btn('chkcode', '檢查對話裡的存檔') : '') + btn('newgame', '重新開始', false, 'warnb') + '</div><p class="muted">領主帳本 ' + UIVER + '・規則 ' + C.VER + '・存檔：' + (AIT ? '平台（跟著帳號）' : KS.mode) + '・版本 ' + BUILD + (AIT ? '・診斷：訊息 ' + diag.items + ' 則，玩家訊息' + (diag.attach ? '含' : '不含') + '附加資料' : '') + '</p></div>';
 }
 
 /* ================= 村莊地圖 ================= */
@@ -448,6 +449,13 @@ app.addEventListener('click', function (e) {
   else if (a === 'opt') { if (!busy) { var dg = S.pending.slice(); S.pending = []; sendToAI(b.dataset.s + '\n' + C.stateBlock(S, { digest: dg }), b.dataset.s); } }
   else if (a === 'say') say();
   else if (a === 'undo') undo();
+  else if (a === 'chkcode') { /* 把對話最後一則的存檔碼解開，跟面板現在的進度比 */
+    var rb2 = codeIn(lastItems);
+    if (!rb2) showModal('對話裡的存檔', '<p>在最近 ' + lastItems.length + ' 則訊息裡找不到存檔碼。送出過至少一個行動之後才會有。</p>', [['關閉', closeModal]]);
+    else { var same = C.packSave(rb2) === C.packSave(S), line = function (x) { return '第 ' + x.day + ' 天・人口 ' + x.pop + '・糧 ' + Math.floor(x.res.food) + ' 木 ' + Math.floor(x.res.wood) + ' 石 ' + Math.floor(x.res.stone); };
+      showModal('對話裡的存檔', '<p>對話最後一則：' + line(rb2) + '</p><p>面板現在：' + line(S) + '</p><p class="' + (same ? 'muted' : 'warn') + '">' + (same ? '兩邊完全一致。面板的存檔不見時，會從對話重建回這個狀態。' : '兩邊不同。上一則訊息送出之後你在面板上又做了事（開工、派工等）就會這樣，屬於正常；那些還沒送出的操作不會被對話記住。') + '</p>',
+        same ? [['關閉', closeModal]] : [['關閉', closeModal], ['改用對話裡的進度', function () { pushUndo(); S = rb2; if (KS.info && KS.info.chat) S.convId = KS.info.chat.id; save(); closeModal(); toast('已改用對話裡的進度（可按「復原上一步」取消）'); render(); arm(); }]]); }
+  }
   else if (a === 'export') showModal('匯出存檔', '<p class="muted">複製下面整段文字保存。</p><textarea readonly rows="8">' + esc(JSON.stringify({ hm: 2, save: S, story: story })) + '</textarea>', [['關閉', closeModal]]);
   else if (a === 'import') showModal('匯入存檔', '<p class="muted">貼上先前匯出的文字。目前的進度會被取代（會先自動備份）。</p><textarea id="imp" rows="8"></textarea>', [['匯入', function () { try { var o = JSON.parse(document.getElementById('imp').value); if (!o || o.hm !== 2 || !o.save || o.save.v !== 2) throw 0; if (S) KS.set('bak.' + Date.now(), JSON.stringify(S)); S = C.migrate(o.save); story = o.story || []; save(); closeModal(); toast('已匯入'); arm(); } catch (x) { toast('這段文字不是領主帳本的存檔'); } }], ['取消', closeModal]]);
   else if (a === 'newgame') showModal('重新開始？', '<p>目前第 ' + S.day + ' 天的進度會清掉（會先自動備份一份）。</p>', [['重新開始', function () { KS.set('bak.' + Date.now(), JSON.stringify(S)); KS.set('fresh', '1'); KS.del('snaps'); S = null; story = []; lastRep = null; KS.del('save'); KS.del('undo'); KS.del('story'); closeModal(); arm(); }], ['取消', closeModal]]);

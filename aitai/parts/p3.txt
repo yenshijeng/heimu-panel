@@ -5,6 +5,7 @@ else storyPush({ k: 'sys', t: '（獨立開啟：這則訊息沒有送給 AI）'
 /* 每次會送訊息的行動，把「行動前的帳本」綁在那則玩家訊息上；對話回溯時照著退回 */
 function snapAdd(pre) { var a = J('snaps') || []; a = a.filter(function (x) { return x.id; }); a.push({ id: '', s: pre }); KS.set('snaps', JSON.stringify(a.slice(-12))); }
 function snapDropPending() { var a = (J('snaps') || []).filter(function (x) { return x.id; }); KS.set('snaps', JSON.stringify(a)); }
+var lastItems = [];
 function codeIn(items) { for (var i = items.length - 1; i >= 0; i--) { if (items[i].role !== 'user') continue; var m = /【存檔】(\[[^\n]*\])/.exec(items[i].content || ''); if (m) return C.unpackSave(m[1]); } return null; }
 function snapSync(items, reason) {
   var a = J('snaps') || []; if (!a.length || !items.length) return;   /* 一則訊息都沒有時不判斷，免得一打開就退回起點 */
@@ -46,7 +47,7 @@ function aitInit() {
     var items = (d && d.items) || [], last = items[items.length - 1];
     diag.items = items.length; diag.attach = items.some(function (m) { return m.role === 'user' && /panel-data|【帳本】/.test(m.content || ''); });
     diag.hms = items.some(function (m) { return m.role === 'user' && /【帳本】/.test(m.content || ''); });
-    snapSync(items, d && d.reason);
+    lastItems = items; snapSync(items, d && d.reason);
     if (!S && !KS.get('fresh')) { var rb = codeIn(items); if (rb) { S = rb; if (KS.info && KS.info.chat) S.convId = KS.info.chat.id; save(); arm(); toast('面板的存檔不在，已從對話紀錄重建到第 ' + S.day + ' 天'); } }
     if (!S) return;
     /* 劇情欄直接照對話最近幾則重建：回溯、重新生成、換裝置都不會對不上 */
@@ -232,7 +233,7 @@ function pageBuild() {
 }
 function pageMore() {
   return '<div class="card"><h3>帳本紀錄</h3><div class="log">' + S.log.slice().reverse().map(esc).join('<br>') + '</div></div>' +
-    '<div class="card"><h3>存檔</h3><div class="row">' + btn('undo', '復原上一步') + btn('export', '匯出存檔') + btn('import', '匯入存檔') + btn('newgame', '重新開始', false, 'warnb') + '</div><p class="muted">領主帳本 ' + UIVER + '・規則 ' + C.VER + '・存檔：' + (AIT ? '平台（跟著帳號）' : KS.mode) + '・版本 ' + BUILD + (AIT ? '・診斷：訊息 ' + diag.items + ' 則，玩家訊息' + (diag.attach ? '含' : '不含') + '附加資料' : '') + '</p></div>';
+    '<div class="card"><h3>存檔</h3><div class="row">' + btn('undo', '復原上一步') + btn('export', '匯出存檔') + btn('import', '匯入存檔') + (AIT ? btn('chkcode', '檢查對話裡的存檔') : '') + btn('newgame', '重新開始', false, 'warnb') + '</div><p class="muted">領主帳本 ' + UIVER + '・規則 ' + C.VER + '・存檔：' + (AIT ? '平台（跟著帳號）' : KS.mode) + '・版本 ' + BUILD + (AIT ? '・診斷：訊息 ' + diag.items + ' 則，玩家訊息' + (diag.attach ? '含' : '不含') + '附加資料' : '') + '</p></div>';
 }
 
 /* ================= 村莊地圖 ================= */
@@ -295,5 +296,4 @@ function sheet() {
   var t = mapSel.split(':'), h = '<div class="card sheet">' + btn('mclose', '✕', false, 'x'), key = mapSel, p = C.production(S);
   if (t[0] === 'p') {
     var f = C.FOREMEN.filter(function (x) { return x.id === t[1]; })[0]; if (!f) return '';
-    var away = C.POSTS[S.post[f.id]].away, hurt = S.hurt[f.id] > 0;
-    h += '<div class="shead">' + (IMG('p_' + f.id) ? '<img class="simg face" 
+    var away = C.POSTS[S.post[f.id]].away, hurt = S.hurt[f.id] >

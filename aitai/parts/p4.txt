@@ -1,4 +1,5 @@
-src="' + IMG('p_' + f.id) + '" alt="" onerror="this.remove()">' : '') + '<div><h3>' + f.n + '<small>　' + f.role + '</small></h3><p>現在：' + (hurt ? '<span class="warn">休養中，還要 ' + S.hurt[f.id] + ' 天</span>' : C.POSTS[S.post[f.id]].n + '（' + C.POSTS[S.post[f.id]].eff + '）｜' + C.placeOf(S, f.id)) + '</p></div></div>';
+ 0;
+    h += '<div class="shead">' + (IMG('p_' + f.id) ? '<img class="simg face" src="' + IMG('p_' + f.id) + '" alt="" onerror="this.remove()">' : '') + '<div><h3>' + f.n + '<small>　' + f.role + '</small></h3><p>現在：' + (hurt ? '<span class="warn">休養中，還要 ' + S.hurt[f.id] + ' 天</span>' : C.POSTS[S.post[f.id]].n + '（' + C.POSTS[S.post[f.id]].eff + '）｜' + C.placeOf(S, f.id)) + '</p></div></div>';
     if (f.posts.length > 1 && !hurt) h += '<div class="job"><span class="jn">改派</span><select data-post="' + f.id + '">' + f.posts.map(function (q) { return '<option value="' + q + '"' + (S.post[f.id] === q ? ' selected' : '') + '>' + C.POSTS[q].n + '：' + C.POSTS[q].eff + '</option>'; }).join('') + '</select></div>';
     h += '<div class="row">' + btn('talkto', '找' + f.n + '談談<small>1 點</small>', busy || S.ap < 1 || hurt || (away && !hurt), 'pri', ' data-who="' + f.id + '"') + '</div>' + (away && !hurt ? '<p class="muted">出獵中，傍晚才回來；想談就先改派回村裡。</p>' : '');
     return h + '</div>';
@@ -86,6 +87,13 @@ app.addEventListener('click', function (e) {
   else if (a === 'opt') { if (!busy) { var dg = S.pending.slice(); S.pending = []; sendToAI(b.dataset.s + '\n' + C.stateBlock(S, { digest: dg }), b.dataset.s); } }
   else if (a === 'say') say();
   else if (a === 'undo') undo();
+  else if (a === 'chkcode') { /* 把對話最後一則的存檔碼解開，跟面板現在的進度比 */
+    var rb2 = codeIn(lastItems);
+    if (!rb2) showModal('對話裡的存檔', '<p>在最近 ' + lastItems.length + ' 則訊息裡找不到存檔碼。送出過至少一個行動之後才會有。</p>', [['關閉', closeModal]]);
+    else { var same = C.packSave(rb2) === C.packSave(S), line = function (x) { return '第 ' + x.day + ' 天・人口 ' + x.pop + '・糧 ' + Math.floor(x.res.food) + ' 木 ' + Math.floor(x.res.wood) + ' 石 ' + Math.floor(x.res.stone); };
+      showModal('對話裡的存檔', '<p>對話最後一則：' + line(rb2) + '</p><p>面板現在：' + line(S) + '</p><p class="' + (same ? 'muted' : 'warn') + '">' + (same ? '兩邊完全一致。面板的存檔不見時，會從對話重建回這個狀態。' : '兩邊不同。上一則訊息送出之後你在面板上又做了事（開工、派工等）就會這樣，屬於正常；那些還沒送出的操作不會被對話記住。') + '</p>',
+        same ? [['關閉', closeModal]] : [['關閉', closeModal], ['改用對話裡的進度', function () { pushUndo(); S = rb2; if (KS.info && KS.info.chat) S.convId = KS.info.chat.id; save(); closeModal(); toast('已改用對話裡的進度（可按「復原上一步」取消）'); render(); arm(); }]]); }
+  }
   else if (a === 'export') showModal('匯出存檔', '<p class="muted">複製下面整段文字保存。</p><textarea readonly rows="8">' + esc(JSON.stringify({ hm: 2, save: S, story: story })) + '</textarea>', [['關閉', closeModal]]);
   else if (a === 'import') showModal('匯入存檔', '<p class="muted">貼上先前匯出的文字。目前的進度會被取代（會先自動備份）。</p><textarea id="imp" rows="8"></textarea>', [['匯入', function () { try { var o = JSON.parse(document.getElementById('imp').value); if (!o || o.hm !== 2 || !o.save || o.save.v !== 2) throw 0; if (S) KS.set('bak.' + Date.now(), JSON.stringify(S)); S = C.migrate(o.save); story = o.story || []; save(); closeModal(); toast('已匯入'); arm(); } catch (x) { toast('這段文字不是領主帳本的存檔'); } }], ['取消', closeModal]]);
   else if (a === 'newgame') showModal('重新開始？', '<p>目前第 ' + S.day + ' 天的進度會清掉（會先自動備份一份）。</p>', [['重新開始', function () { KS.set('bak.' + Date.now(), JSON.stringify(S)); KS.set('fresh', '1'); KS.del('snaps'); S = null; story = []; lastRep = null; KS.del('save'); KS.del('undo'); KS.del('story'); closeModal(); arm(); }], ['取消', closeModal]]);

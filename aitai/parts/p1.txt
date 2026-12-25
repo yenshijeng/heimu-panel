@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<!-- heimu-panel aitai build 20261225-0038 -->
-<script>window.HM_BUILD='20261225-0038';</script>
+<!-- heimu-panel aitai build 20261225-0930 -->
+<script>window.HM_BUILD='20261225-0930';</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>黑木村・領主帳本</title>
