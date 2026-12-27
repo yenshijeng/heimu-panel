@@ -2,7 +2,7 @@
  * 所有數字只在這裡；介面與 AI 都不自己算。 */
 (function (G) {
 'use strict';
-var VER = '2.5.0';
+var VER = '3.1.0';
 var CFG = {
   laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
   jobs: {
@@ -12,8 +12,11 @@ var CFG = {
     sheep:  { n: '羊圈',   slots: 1, per: 2,  res: 'food'  }
   },
   gate: { pop: 26, housing: 28, def: 38, mil: 6, surplusDays: 3, surplus: 5, mats: 4, lump: { wood: 130, stone: 80 } },
+  /* 聚落 → 鎮：條件齊了請王都勘定，兩天後的夜裡獸潮來襲，守住才升鎮 */
+  town: { pop: 40, housing: 44, def: 85, mil: 14, food: 400, mats: 14, iron: 40, trades: 4, need: ['fence3', 'tower2', 'barracks2', 'market2', 'chief3', 'granary'] },
+  horde: { str: 80, wait: 2, again: 5, loss: 0.2 }, barter: { food: 15, max: 10 },
   immig: 0.5, settle: { food: 60, keep: 4 }, hideRate: 3,
-  raidFirst: 7, raidEvery: 5, raidStr: [14, 22, 30, 40, 50], raidCap: 60, raidWarn: 2, brace: 8
+  raidFirst: 7, raidEvery: 5, raidStr: [14, 22, 30, 40, 50], raidCap: 60, raidCapTown: 90, raidWarn: 2, brace: 8
 };
 /* cost: [木, 石, 鐵, 工期(滿編天數)]；multi=可蓋多座；up=升級(只有一次) */
 var B = {
@@ -37,10 +40,25 @@ var B = {
   market:   { n: '市集',         cost: [70, 30, 5, 3], eff: '商隊每 3 天來、可收留 2 人' },
   tower:    { n: '瞭望塔',       cost: [60, 30, 0, 3], eff: '防禦 +10、提前 3 天預警並看得到強度' },
   barracks: { n: '兵營',         cost: [60, 40, 5, 3], eff: '民兵上限 3→10' },
-  herb:     { n: '草藥屋',       cost: [50, 20, 0, 2], eff: '受傷休養 −1 天' }
+  herb:     { n: '草藥屋',       cost: [50, 20, 0, 2], eff: '受傷休養 −1 天' },
+  /* 以下要升聚落之後才能蓋（tier: 1）；req 是要先有的建築。只能往後加，存檔碼靠順序認 */
+  upHouse3:  { n: '房屋 Lv3',     cost: [40, 20, 5, 2], up: 'house',  to: 3, tier: 1, eff: '一座房屋住 6→8 人' },
+  upFarm3:   { n: '農田 Lv3',     cost: [30, 10, 4, 1], up: 'farm',   to: 3, tier: 1, eff: '一座農田每天糧 9→11' },
+  upLumber3: { n: '伐木場 Lv3',   cost: [20, 15, 6, 1], up: 'lumber', to: 3, tier: 1, eff: '一座伐木場每天木 20→24' },
+  upQuarry3: { n: '採石場 Lv3',   cost: [35, 0, 6, 1],  up: 'quarry', to: 3, tier: 1, eff: '一座採石場每天石 10→12' },
+  fence3:    { n: '石牆',         cost: [50, 80, 30, 4], tier: 1, req: 'fence2', eff: '防禦 18→30' },
+  tower2:    { n: '瞭望塔 Lv2',   cost: [50, 40, 15, 3], tier: 1, req: 'tower', eff: '防禦 +10→+15、提前 4 天預警' },
+  barracks2: { n: '兵營 Lv2',     cost: [70, 40, 25, 3], tier: 1, req: 'barracks', eff: '民兵上限 10→20（最多佔人口三成五）' },
+  market2:   { n: '市集 Lv2',     cost: [60, 30, 10, 3], tier: 1, req: 'market', eff: '商隊可收留 3 人、可以用糧食換鐵' },
+  herb2:     { n: '草藥屋 Lv2',   cost: [50, 20, 6, 2], tier: 1, req: 'herb', eff: '受傷休養再 −1 天' },
+  smith3:    { n: '鐵匠鋪 Lv3',   cost: [50, 30, 40, 3], tier: 1, req: 'smith2', eff: '每個民兵防禦 3→4' },
+  chief3:    { n: '鎮公所',       cost: [80, 50, 15, 3], tier: 1, req: 'chief2', eff: '流民來訪機率再提高' },
+  granary:   { n: '糧倉',         cost: [70, 30, 5, 3], tier: 1, eff: '襲擊失守時糧食不損失；升鎮要存糧 400' },
+  tavern:    { n: '酒館',         cost: [70, 30, 10, 3], tier: 1, eff: '羅莎來開店：流民來訪機率 +40%，每天多用糧 5' },
+  chapel:    { n: '禮拜堂',       cost: [50, 50, 10, 3], tier: 1, eff: '艾德蒙來主持：防禦 +10、民兵一次練 2 人' }
 };
-var PER2 = { farm: 9, lumber: 20, quarry: 10 }, HOUSE = [4, 6];
-/* 領班 18 位（全部成年）：posts[0] 是預設崗位 */
+var PER2 = { farm: 9, lumber: 20, quarry: 10 }, PER3 = { farm: 11, lumber: 24, quarry: 12 }, HOUSE = [4, 6, 8];
+/* 領班（全部成年）：posts[0] 是預設崗位；need 是那棟建築蓋好才會來的人。只能往後加，存檔碼靠順序認 */
 var FOREMEN = [
   { id: 'otto',    n: '奧爾托',   role: '村長兼會計',     posts: ['office'] },
   { id: 'lilith',  n: '莉莉絲',   role: '鐵匠學徒、侍女', posts: ['maid', 'build'] },
@@ -59,8 +77,11 @@ var FOREMEN = [
   { id: 'sam',     n: '山姆',     role: '樵夫、民兵',     posts: ['lumber', 'guard'] },
   { id: 'franz',   n: '弗朗茨',   role: '採石匠',         posts: ['quarry', 'build'] },
   { id: 'kath',    n: '凱瑟琳',   role: '洗衣婦、雜工',   posts: ['chores'] },
-  { id: 'franz2',  n: '小弗朗茨', role: '採石學徒',       posts: ['quarry', 'build'] }
+  { id: 'franz2',  n: '小弗朗茨', role: '採石學徒',       posts: ['quarry', 'build'] },
+  { id: 'rosa',    n: '羅莎',     role: '酒館老闆',       posts: ['tavern'], need: 'tavern' },
+  { id: 'edmund',  n: '艾德蒙',   role: '神官',           posts: ['chapel'], need: 'chapel' }
 ];
+var GUEST = '維克多'; /* 王都勘定官：只在升鎮那天早上出場，沒有崗位 */
 var POSTS = {
   office:  { n: '處理村務',   place: '村長屋',     eff: '流民來訪機率 +20%' },
   maid:    { n: '照料領主',   place: '領主木屋',   eff: '領主受傷多恢復 1 天' },
@@ -80,10 +101,12 @@ var POSTS = {
   lumber:  { n: '伐木場領班', place: '伐木場',     eff: '一座伐木場產出 +25%' },
   quarry:  { n: '採石場領班', place: '後山採石場', eff: '一座採石場產出 +25%' },
   chores:  { n: '後勤雜務',   place: '水井邊',     eff: '可派人手 +1' },
-  hunt:    { n: '帶隊出獵',   place: '森林',       eff: '每天自動出獵（平均糧食 +7）', away: 1 }
+  hunt:    { n: '帶隊出獵',   place: '森林',       eff: '每天自動出獵（平均糧食 +7）', away: 1 },
+  tavern:  { n: '顧酒館',     place: '酒館',       eff: '流民來訪機率 +40%' },
+  chapel:  { n: '主持禮拜堂', place: '禮拜堂',     eff: '防禦 +10、民兵一次練 2 人' }
 };
 var CLASSES = { warrior: { n: '戰士', d: '出獵每打到一隻糧食 +2，最不容易受傷' }, mage: { n: '法師', d: '出獵比較容易帶回魔獸素材，但也比較容易受傷' }, priest: { n: '牧師', d: '輕傷有一半機會自己治好；艾莉西亞休養少 1 天' } };
-var TIER = ['村', '聚落'];
+var TIER = ['村', '聚落', '鎮'];
 /* ---------- 出獵資料 ---------- */
 var HUNT = { encounters: { edge: 1, mid: 2 }, ap: { edge: 1, mid: 2 } };
 var ENEMY = {
@@ -132,7 +155,7 @@ function newGame(seed, lord) {
     v: 2, ver: VER, seed: String(seed || Date.now()), day: 1, ap: CFG.ap, tier: 0, pop: 18, mil: 3,
     lord: { name: (lord && lord.name) || '領主', cls: (lord && lord.cls) || 'warrior', hurt: 0 },
     res: { food: 60, wood: 50, stone: 20, iron: 0, hide: 0, mats: 0 },
-    b: { house: 5, farm: 2, lumber: 2, quarry: 2 }, lv: { house: 0, farm: 0, lumber: 0, quarry: 0 }, has: {}, q: [],
+    b: { house: 5, farm: 2, lumber: 2, quarry: 2 }, lv: { house: 0, farm: 0, lumber: 0, quarry: 0 }, lv3: { house: 0, farm: 0, lumber: 0, quarry: 0 }, has: {}, horde: null, tierDay: 0, q: [],
     assign: { farm: 0, lumber: 0, quarry: 0, sheep: 0, build: 0 },
     post: {}, hurt: {}, run: 0, trades: 0, net: 0, caravan: null, braced: false, overseen: {}, hunted: 0,
     stats: { raids: 0, lost: 0, bought: 0, hunts: 0 }, tut: 0, hunt: null, card: null, deck: [], buff: { def: 0, days: 0 }, log: [], pending: [], place: '領主木屋', ended: false, convId: ''
@@ -148,19 +171,25 @@ function migrate(S) { /* 舊存檔補欄位；崗位不合新名單的改回預�
   S.post = S.post || {}; S.hurt = S.hurt || {}; S.buff = S.buff || { def: 0, days: 0 }; S.deck = S.deck || []; if (S.tut === undefined) S.tut = -1;
   FOREMEN.forEach(function (f) { if (f.posts.indexOf(S.post[f.id]) < 0) S.post[f.id] = f.posts[0]; });
   Object.keys(S.post).forEach(function (k) { if (!FOREMEN.some(function (f) { return f.id === k; })) delete S.post[k]; });
-  S.stats = S.stats || {}; S.lv = S.lv || { house: 0, farm: 0, lumber: 0, quarry: 0 }; S.hunt = null; clampAssign(S); return S;
+  S.stats = S.stats || {}; S.lv = S.lv || { house: 0, farm: 0, lumber: 0, quarry: 0 }; S.lv3 = S.lv3 || { house: 0, farm: 0, lumber: 0, quarry: 0 }; S.horde = S.horde || null; S.tierDay = S.tierDay || 0; S.hunt = null; clampAssign(S); return S;
 }
-function lv2(S, k) { return Math.min((S.lv && S.lv[k]) || 0, S.b[k] || 0); }
-function housing(S) { return (S.b.house - lv2(S, 'house')) * HOUSE[0] + lv2(S, 'house') * HOUSE[1]; }
+function lv2(S, k) { return Math.min((S.lv && S.lv[k]) || 0, S.b[k] || 0); }  /* Lv2 以上有幾座 */
+function lv3(S, k) { return Math.min((S.lv3 && S.lv3[k]) || 0, lv2(S, k)); }  /* 其中 Lv3 有幾座，排在最前面 */
+function lvAt(S, k, i) { return i < lv3(S, k) ? 3 : i < lv2(S, k) ? 2 : 1; }  /* 第 i 座的等級 */
+function housing(S) { var n3 = lv3(S, 'house'), n2 = lv2(S, 'house') - n3; return n3 * HOUSE[2] + n2 * HOUSE[1] + (S.b.house - n3 - n2) * HOUSE[0]; }
 function wellCap(S) { return S.has.well2 ? 60 : 24; }
 function popCap(S) { return Math.min(housing(S), wellCap(S)); }
-function milCap(S) { return S.has.barracks ? 10 : 3; }
+function milCap(S) { return S.has.barracks2 ? 20 : S.has.barracks ? 10 : 3; }
+function milRate(S) { return S.has.barracks2 ? 0.35 : 0.25; }
+function milGoal(S) { return Math.min(milCap(S), Math.floor(S.pop * milRate(S)), S.tier < 1 ? CFG.gate.mil : S.tier < 2 ? CFG.town.mil : 99); } /* 升格前練到門檻人數就停，免得人手都被抽去當兵 */
+function isHere(S, f) { return !f.need || !!S.has[f.need]; }
+function foremen(S) { return FOREMEN.filter(function (f) { return isHere(S, f); }); }
 function labor(S) { return Math.max(0, Math.floor(S.pop * CFG.laborRate) - S.mil + nPost(S, 'chores')); }
 function onPost(S, id, p) { return S.post[id] === p && !(S.hurt[id] > 0); }
-function nPost(S, p) { return FOREMEN.filter(function (f) { return onPost(S, f.id, p); }).length; }
+function nPost(S, p) { return foremen(S).filter(function (f) { return onPost(S, f.id, p); }).length; }
 function anyPost(S, p) { return nPost(S, p) > 0; }
 function defense(S, withBrace) {
-  return (S.has.fence2 ? 18 : 10) + (S.has.tower ? 10 : 0) + S.mil * 3 + nPost(S, 'guard') * 4 + nPost(S, 'captain') * 4 + nPost(S, 'leather') * 2 + (withBrace && S.braced ? CFG.brace : 0) + (S.buff && S.buff.days > 0 ? S.buff.def : 0);
+  return (S.has.fence3 ? 30 : S.has.fence2 ? 18 : 10) + (S.has.tower2 ? 15 : S.has.tower ? 10 : 0) + S.mil * (S.has.smith3 ? 4 : 3) + nPost(S, 'chapel') * 10 + nPost(S, 'guard') * 4 + nPost(S, 'captain') * 4 + nPost(S, 'leather') * 2 + (withBrace && S.braced ? CFG.brace : 0) + (S.buff && S.buff.days > 0 ? S.buff.def : 0);
 }
 function slots(S, job) { return job === 'sheep' ? (S.has.sheep2 ? 2 : 1) : S.b[job] * CFG.jobs[job].slots; }
 function used(S) { var a = S.assign; return a.farm + a.lumber + a.quarry + a.sheep + a.build; }
@@ -168,21 +197,27 @@ function idle(S) { return labor(S) - used(S); }
 function buildNeed(S) { return S.q.length * CFG.buildCrew; }
 function production(S) {
   var a = S.assign, J = CFG.jobs, tool = anyPost(S, 'smith') ? 1.1 : 1;
-  function job(k) { var bl = a[k] / 2, hi = Math.min(bl, lv2(S, k)), full = hi * PER2[k] + (bl - hi) * J[k].per, staffed = Math.floor(bl); return full + Math.min(nPost(S, k), staffed) * J[k].per * 0.25; } /* 人先排進 Lv2 的那幾座 */
+  function job(k) { var bl = a[k] / 2, h3 = Math.min(bl, lv3(S, k)), hi = Math.min(bl, lv2(S, k)) - h3, full = h3 * PER3[k] + hi * PER2[k] + (bl - h3 - hi) * J[k].per, staffed = Math.floor(bl); return full + Math.min(nPost(S, k), staffed) * J[k].per * 0.25; } /* 人先排進等級高的那幾座 */
   var farm = job('farm') * (1.1 + nPost(S, 'mill') * 0.05) + (S.has.mill2 ? Math.ceil(a.farm / 2) * 2 : 0); /* 磨坊 Lv1 +10%，有人維護再 +5%；Lv2 每座有人的農田 +2 */
   var sheep = a.sheep * J.sheep.per * (anyPost(S, 'sheep') ? 2 : 1), gather = nPost(S, 'gather') * 3;
-  var eat = S.pop * (1 - nPost(S, 'kitchen') * 0.05 - nPost(S, 'pickle') * 0.03) * (S.has.kitchen2 ? 0.9 : 1);
+  var eat = S.pop * (1 - nPost(S, 'kitchen') * 0.05 - nPost(S, 'pickle') * 0.03) * (S.has.kitchen2 ? 0.9 : 1) + (S.has.tavern ? 5 : 0);
   return { food: farm + sheep + gather, eat: eat, wood: job('lumber') * tool, stone: job('quarry') * tool,
     hide: (a.sheep ? 1 : 0) + (S.has.hut2 && anyPost(S, 'hunt') ? 2 : 0), huntAvg: anyPost(S, 'hunt') ? 7 : 0 };
 }
 function planNet(S) { var p = production(S); return p.food + p.huntAvg - p.eat; }
 function raidIndex(day) { if (day < CFG.raidFirst || (day - CFG.raidFirst) % CFG.raidEvery) return -1; return (day - CFG.raidFirst) / CFG.raidEvery; }
 function raidStrength(i) { var t = CFG.raidStr; return i < t.length ? t[i] : Math.min(CFG.raidCap, t[t.length - 1] + (i - t.length + 1) * 10); }
-function nextRaid(S) { for (var d = S.day; d < S.day + 40; d++) { var i = raidIndex(d); if (i >= 0) return { day: d, str: raidStrength(i), in: d - S.day }; } return null; }
+function raidOn(S, day) { /* 那天夜裡的襲擊：沒有就回 null。等獸潮的期間，平常的襲擊不來 */
+  if (S.horde) return S.horde.day === day ? { day: day, str: CFG.horde.str, horde: true } : null;
+  var i = raidIndex(day); if (i < 0) return null; if (S.tier < 2) return { day: day, str: raidStrength(i) };
+  var k = 0; for (var d = S.tierDay; d <= day; d++) if (raidIndex(d) >= 0) k++; /* 升鎮後從 70 起，每次 +10，到 90 為止 */
+  return { day: day, str: Math.min(CFG.raidCapTown, CFG.raidCap + k * 10) };
+}
+function nextRaid(S) { for (var d = S.day; d < S.day + 40; d++) { var r = raidOn(S, d); if (r) { r.in = d - S.day; return r; } } return null; }
 function raidForecast(S) {
-  var r = nextRaid(S); if (!r) return null; var warn = S.has.tower ? 3 : CFG.raidWarn;
+  var r = nextRaid(S); if (!r) return null; var warn = r.horde ? 99 : S.has.tower2 ? 4 : S.has.tower ? 3 : CFG.raidWarn;
   if (r.in > warn) return { known: false };
-  return { known: true, day: r.day, in: r.in, str: S.has.tower ? r.str : null, need: S.has.tower ? Math.ceil(r.str * 1.2) : null };
+  return { known: true, day: r.day, in: r.in, horde: !!r.horde, str: S.has.tower ? r.str : null, need: S.has.tower ? Math.ceil(r.str * 1.2) : null };
 }
 function caravanDay(S, day) { return S.has.market ? day % 3 === 0 : day % 5 === 3; }
 
@@ -223,8 +258,14 @@ function setPost(S, id, p) {
 function count(S, k) { return (S.b[k] || 0) + S.q.filter(function (x) { return x.k === k; }).length; }
 function buildCheck(S, k) {
   var d = B[k]; if (!d) return { err: '沒有這種建築' };
+  if (d.tier && S.tier < d.tier) return { err: '升聚落之後才能開工' };
+  if (d.req && !S.has[d.req]) return { err: '要先有' + B[d.req].n };
   if (d.multi) { if (count(S, k) >= d.max) return { err: d.n + '的地已經用完（最多 ' + d.max + ' 座），改用升級' }; }
-  else if (d.up) { if (lv2(S, d.up) + S.q.filter(function (x) { return x.k === k; }).length >= (S.b[d.up] || 0)) return { err: '每一座' + B[d.up].n + '都已經是 Lv2 或正在升級' }; }
+  else if (d.up) {
+    var to = d.to || 2, doing = S.q.filter(function (x) { return x.k === k; }).length;
+    if (to === 3 && lv3(S, d.up) + doing >= lv2(S, d.up)) return { err: lv2(S, d.up) >= (S.b[d.up] || 0) ? '每一座' + B[d.up].n + '都已經是 Lv3 或正在升級' : '要先有 Lv2 的' + B[d.up].n };
+    if (to === 2 && lv2(S, d.up) + doing >= (S.b[d.up] || 0)) return { err: '每一座' + B[d.up].n + '都已經是 Lv2 或正在升級' };
+  }
   else if (S.has[k] || S.q.some(function (x) { return x.k === k; })) return { err: d.n + (S.has[k] ? '已經有了' : '正在蓋') };
   if (S.q.length >= CFG.queue) return { err: '同時只能進行 ' + CFG.queue + ' 件工程' };
   var c = d.cost, r = S.res;
@@ -250,17 +291,24 @@ function buyMax(S) { /* 今天最多能收留幾個人，以及收不了的原�
   var why = n >= left ? '' : n >= room ? '住房或水井容量已滿' : '糧食不夠：每人 ' + CFG.settle.food + '，之後還要留 ' + (S.pop + n) * CFG.settle.keep + ' 給全村（現有 ' + Math.floor(S.res.food) + '）';
   return { n: n, why: why };
 }
+function barterMax(S, want) { /* 今天還能換幾個鐵；want 省略時回上限 */
+  if (!S.caravan || !S.has.market2) return 0;
+  var m = Math.max(0, Math.min(CFG.barter.max - (S.caravan.iron || 0), Math.floor(S.res.food / CFG.barter.food)));
+  return want === undefined ? m : Math.max(0, Math.min(m, want | 0));
+}
 function costText(c) { return '木' + c[0] + (c[1] ? ' 石' + c[1] : '') + (c[2] ? ' 鐵' + c[2] : ''); }
 function buildList(S) {
   return Object.keys(B).map(function (k) { var c = buildCheck(S, k), d = B[k];
-    return { k: k, n: d.n, cost: costText(d.cost), days: d.cost[3], eff: d.eff, ok: !!c.ok, err: c.err || '', have: d.multi ? S.b[k] || 0 : d.up ? lv2(S, d.up) : (S.has[k] ? 1 : 0), of: d.up ? S.b[d.up] || 0 : 0, up: d.up || '', done: d.up ? lv2(S, d.up) >= (S.b[d.up] || 0) : !d.multi && !!S.has[k] }; });
+    return { k: k, n: d.n, cost: costText(d.cost), days: d.cost[3], eff: d.eff, ok: !!c.ok, err: c.err || '', have: d.multi ? S.b[k] || 0 : d.up ? upN(d) : (S.has[k] ? 1 : 0), of: d.up ? S.b[d.up] || 0 : 0, up: d.up || '', to: d.to || (d.up ? 2 : 0), tier: d.tier || 0, req: d.req || '', done: d.up ? upN(d) >= (S.b[d.up] || 0) : !d.multi && !!S.has[k] }; });
+  function upN(d) { return d.to === 3 ? lv3(S, d.up) : lv2(S, d.up); }
 }
 
 /* ---------- 在場 ---------- */
 function placeOf(S, id) { if (S.hurt[id] > 0) return '養傷中'; return POSTS[S.post[id]].place; }
 function presence(S, place) {
   var here = [], away = [];
-  FOREMEN.forEach(function (f) { var p = placeOf(S, f.id); if (p === place && !(S.hurt[f.id] > 0)) here.push(f.n); else away.push(f.n + '（' + p + '）'); });
+  foremen(S).forEach(function (f) { var p = placeOf(S, f.id); if (p === place && !(S.hurt[f.id] > 0)) here.push(f.n); else away.push(f.n + '（' + p + '）'); });
+  if (S.tier === 2 && S.tierDay === S.day) here.push(GUEST);
   return { here: here, away: away };
 }
 
@@ -271,7 +319,7 @@ function act(S, a) {
   var e, f, r;
   if (S.card) return { err: '巡視遇到的事還沒決定' };
   if (a.k === 'talk') {
-    f = FOREMEN.filter(function (x) { return x.id === a.who; })[0]; if (!f) return { err: '找不到這個人' };
+    f = foremen(S).filter(function (x) { return x.id === a.who; })[0]; if (!f) return { err: '找不到這個人' };
     if (S.hurt[f.id] > 0) return { err: f.n + '在養傷，今天先讓他休息' };
     if (POSTS[S.post[f.id]].away) return { err: f.n + '帶隊出獵去了，傍晚才回來。想談就先把他調回村裡' };
     if ((e = spend(S, 1))) return { err: e };
@@ -303,18 +351,29 @@ function act(S, a) {
     var got = 0;
     for (var i = 0; i < n; i++) { if (S.pop >= popCap(S) || S.res.food < CFG.settle.food + S.pop * CFG.settle.keep) break; S.res.food -= CFG.settle.food; S.pop++; got++; }
     S.caravan.bought += got; S.stats.bought += got;
-    if (n && !got) return { ok: true, text: '【商隊】我到西村口接待商隊。', result: '想收留人但辦不到：' + (S.pop >= popCap(S) ? '住房或水井容量已滿' : '糧食不夠（每人 ' + CFG.settle.food + '，之後要留 ' + S.pop * CFG.settle.keep + '）') };
+    var bn = barterMax(S, a.iron || 0), bt = ''; /* 市集 Lv2：糧食換鐵，和接待同一個行動 */
+    if (bn) { S.res.food -= bn * CFG.barter.food; S.res.iron += bn; S.caravan.iron = (S.caravan.iron || 0) + bn; bt = '；用糧食 ' + bn * CFG.barter.food + ' 換到鐵 ' + bn; note(S, '在市集用糧食 ' + bn * CFG.barter.food + ' 換到鐵 ' + bn); }
+    if (n && !got) return { ok: true, text: '【商隊】我到西村口接待商隊。', result: '想收留人但辦不到：' + (S.pop >= popCap(S) ? '住房或水井容量已滿' : '糧食不夠（每人 ' + CFG.settle.food + '，之後要留 ' + S.pop * CFG.settle.keep + '）') + bt };
     if (got) note(S, '收留商隊帶來的 ' + got + ' 人，成為村民');
-    return { ok: true, text: '【商隊】我到西村口接待商隊' + (got ? '，談妥帶 ' + got + ' 個人留下' : '，看看他們帶了什麼') + '。', result: got ? '安家糧 −' + got * CFG.settle.food + '，人口 +' + got + '；他們從今天起就是黑木村的村民' : '今天沒有收留人' };
+    return { ok: true, text: '【商隊】我到西村口接待商隊' + (got ? '，談妥帶 ' + got + ' 個人留下' : '，看看他們帶了什麼') + '。', result: (got ? '安家糧 −' + got * CFG.settle.food + '，人口 +' + got + '；他們從今天起就是黑木村的村民' : '今天沒有收留人') + bt };
   }
   if (a.k === 'brace') {
-    if (raidIndex(S.day) < 0) return { err: '今天沒有襲擊預警' };
+    if (!raidOn(S, S.day)) return { err: '今天沒有襲擊預警' };
     if (S.braced) return { err: '已經在備戰了' };
     if ((e = spend(S, 1))) return { err: e };
     S.braced = true; S.place = '東村口'; note(S, '領主到東村口備戰（今晚防禦 +' + CFG.brace + '）');
     return { ok: true, text: '【備戰】我到東村口，和民兵一起檢查柵欄、分配位置。', result: '今晚防禦 +' + CFG.brace + '，目前 ' + defense(S, true) };
   }
+  if (a.k === 'petition') { /* 聚落 → 鎮：請王都派人勘定，引來獸潮 */
+    if (S.tier !== 1) return { err: S.tier < 1 ? '要先升格為聚落' : '已經是鎮了' };
+    if (S.horde) return { err: '勘定官已經在路上' };
+    var tm = gateMiss(S); if (tm.length) return { err: '條件未滿：' + tm.join('、') };
+    S.res.iron -= CFG.town.iron; S.horde = { day: S.day + CFG.horde.wait, n: 1 }; S.place = '村長屋';
+    note(S, '送信請王都派勘定官來，同時發現黑森林的魔獸正在聚集');
+    return { ok: true, text: '【請勘】我在村長屋寫了信，請王都派人來勘定，讓黑木村升格為鎮。', result: '信送出去了，用掉鐵 ' + CFG.town.iron + '。信使帶回消息：勘定官三天後到；同時東邊的森林有大批魔獸聚集，' + CFG.horde.wait + ' 天後的夜裡會有獸潮（強度 ' + CFG.horde.str + '，防禦要 ' + Math.ceil(CFG.horde.str * 1.2) + '）。守住才能升鎮' };
+  }
   if (a.k === 'promote') {
+    if (S.tier >= 1) return { err: S.tier === 1 ? '已經是聚落；升鎮要請王都派人勘定' : '已經是鎮了' };
     var m = gateMiss(S); if (m.length) return { err: '條件未滿：' + m.join('、') };
     S.res.wood -= CFG.gate.lump.wood; S.res.stone -= CFG.gate.lump.stone; S.tier = 1; S.place = '村長屋';
     note(S, '黑木村升格為聚落');
@@ -375,7 +434,7 @@ function huntRoll(S, zone) {
 
 /* ---------- 升格 ---------- */
 function gateMiss(S) {
-  var g = CFG.gate, m = []; if (S.tier >= 1) return ['已經是聚落'];
+  var g = CFG.gate, m = []; if (S.tier >= 2) return ['已經是鎮']; if (S.tier === 1) return townMiss(S);
   if (S.pop < g.pop) m.push('人口 ' + S.pop + '/' + g.pop + (S.pop >= popCap(S) && popCap(S) < g.pop ? '（被' + (wellCap(S) < housing(S) ? '水井' : '住房') + '卡在 ' + popCap(S) + '）' : ''));
   if (housing(S) < g.housing) m.push('住房可住 ' + housing(S) + '/' + g.housing + ' 人');
   if (defense(S) < g.def) m.push('防禦 ' + defense(S) + '/' + g.def);
@@ -388,6 +447,20 @@ function gateMiss(S) {
   return m;
 }
 
+function townMiss(S) {
+  var g = CFG.town, m = []; if (S.horde) return ['等獸潮過去'];
+  if (S.pop < g.pop) m.push('人口 ' + S.pop + '/' + g.pop + (S.pop >= popCap(S) && popCap(S) < g.pop ? '（被' + (wellCap(S) < housing(S) ? '水井' : '住房') + '卡在 ' + popCap(S) + '）' : ''));
+  if (housing(S) < g.housing) m.push('住房可住 ' + housing(S) + '/' + g.housing + ' 人');
+  if (defense(S) < g.def) m.push('防禦 ' + defense(S) + '/' + g.def);
+  if (S.mil < g.mil) m.push('民兵 ' + S.mil + '/' + g.mil);
+  if (S.res.food < g.food) m.push('存糧 ' + Math.floor(S.res.food) + '/' + g.food);
+  if (S.res.mats < g.mats) m.push('魔獸素材 ' + S.res.mats + '/' + g.mats);
+  g.need.forEach(function (k) { if (!S.has[k]) m.push(B[k].n); });
+  if (S.trades < g.trades) m.push('接待商隊 ' + S.trades + '/' + g.trades + ' 次');
+  if (S.res.iron < g.iron) m.push('升格費用 鐵 ' + Math.floor(S.res.iron) + '/' + g.iron);
+  return m;
+}
+
 /* ---------- 結束一天 ---------- */
 function endDay(S) {
   var rep = { day: S.day, lines: [], narrate: [] }, p = production(S), rnd = rng(hash(S.seed + '|night|' + S.day));
@@ -396,8 +469,8 @@ function endDay(S) {
   var huntFood = 0;
   if (anyPost(S, 'hunt')) {
     var h = rnd();
-    if (h < 0.1) huntFood = 12; else if (h < 0.7) huntFood = 8; else if (h < 0.9) huntFood = 0; else if (h < 0.99) { huntFood = 4; var hd = S.has.herb || S.lord.cls === 'priest' ? 1 : 2; S.hurt.alicia = hd + 1; L('艾莉西亞出獵受了輕傷，要休養 ' + hd + ' 天', true); }
-    else { huntFood = 0; var hd2 = S.has.herb || S.lord.cls === 'priest' ? 4 : 5; S.hurt.alicia = hd2 + 1; L('艾莉西亞出獵受了重傷，要休養 ' + hd2 + ' 天', true); }
+    if (h < 0.1) huntFood = 12; else if (h < 0.7) huntFood = 8; else if (h < 0.9) huntFood = 0; else if (h < 0.99) { huntFood = 4; var hd = Math.max(0, (S.has.herb || S.lord.cls === 'priest' ? 1 : 2) - (S.has.herb2 ? 1 : 0)); S.hurt.alicia = hd + 1; L('艾莉西亞出獵受了輕傷，' + (hd ? '要休養 ' + hd + ' 天' : '敷過藥，明天照常'), true); }
+    else { huntFood = 0; var hd2 = (S.has.herb || S.lord.cls === 'priest' ? 4 : 5) - (S.has.herb2 ? 1 : 0); S.hurt.alicia = hd2 + 1; L('艾莉西亞出獵受了重傷，要休養 ' + hd2 + ' 天', true); }
   }
   var net = p.food + huntFood - p.eat;
   S.res.food += net; S.res.wood += p.wood; S.res.stone += p.stone; S.res.hide += p.hide; S.net = net;
@@ -405,23 +478,28 @@ function endDay(S) {
   L('產出：糧食 ' + (net >= 0 ? '+' : '') + R(net) + '（收 ' + R(p.food + huntFood) + '、吃 ' + R(p.eat) + '）、木柴 +' + R(p.wood) + '、石頭 +' + R(p.stone));
   if (S.res.food < 0) { S.res.food = 0; S.pop = Math.max(10, S.pop - 1); L('糧倉見底，一名村民離開了村子（沒有人死亡）', true); }
   /* 工程 */
-  var crew = S.assign.build, bonus = FOREMEN.filter(function (f) { return onPost(S, f.id, 'build'); }).length;
+  var crew = S.assign.build, bonus = foremen(S).filter(function (f) { return onPost(S, f.id, 'build'); }).length;
   S.q.forEach(function (x) { var pr = Math.min(1, crew / CFG.buildCrew); crew = Math.max(0, crew - CFG.buildCrew); if (pr > 0 && bonus > 0) { pr += 0.5; bonus--; } x.left = Math.max(0, x.left - pr); if (pr === 0) L(B[x.k].n + '工地沒有人，今天停工'); });
   var back = { lumber: 0, quarry: 0 };
-  S.q = S.q.filter(function (x) { if (x.left > 0) return true; var bd = B[x.k]; if (bd.multi) S.b[x.k] = (S.b[x.k] || 0) + 1; else if (bd.up) S.lv[bd.up] = lv2(S, bd.up) + 1; else S.has[x.k] = 1; L(bd.n + '完工', true); if (x.from) { back.lumber += x.from.lumber || 0; back.quarry += x.from.quarry || 0; } return false; });
+  S.q = S.q.filter(function (x) { if (x.left > 0) return true; var bd = B[x.k]; if (bd.multi) S.b[x.k] = (S.b[x.k] || 0) + 1; else if (bd.up && bd.to === 3) S.lv3[bd.up] = lv3(S, bd.up) + 1; else if (bd.up) S.lv[bd.up] = lv2(S, bd.up) + 1; else S.has[x.k] = 1; L(bd.n + '完工', true);
+    FOREMEN.forEach(function (f) { if (f.need === x.k) { if (S.pop < popCap(S)) S.pop++; L(f.n + '（' + f.role + '）明天一早到村裡，負責' + B[x.k].n, true); } }); if (x.from) { back.lumber += x.from.lumber || 0; back.quarry += x.from.quarry || 0; } return false; });
   if (back.lumber || back.quarry) { /* 當初從伐木場、採石場調來的人，完工後自己回去上工 */
     clampAssign(S); var went = [];
     ['lumber', 'quarry'].forEach(function (j) { var n = Math.max(0, Math.min(back[j], slots(S, j) - S.assign[j], idle(S))); if (n > 0) { S.assign[j] += n; went.push(CFG.jobs[j].n + ' ' + n + ' 人'); } });
     if (went.length) L('工地的人回去上工：' + went.join('、'));
   }
   /* 民兵 */
-  if (S.mil < Math.min(milCap(S), Math.floor(S.pop * 0.25), S.tier < 1 ? CFG.gate.mil : 99)) { /* 升格前練到門檻人數就停，免得人手都被抽去當兵 */ S.mil++; L('一名村民完成訓練，加入民兵（共 ' + S.mil + ' 人）'); }
+  if (S.mil < milGoal(S)) { var tn = Math.min(milGoal(S) - S.mil, anyPost(S, 'chapel') ? 2 : 1); S.mil += tn; L((tn > 1 ? '兩' : '一') + '名村民完成訓練，加入民兵（共 ' + S.mil + ' 人）'); }
   /* 襲擊 */
-  var ri = raidIndex(S.day);
-  if (ri >= 0) {
-    var str = raidStrength(ri), d = defense(S, true), lost = d < str * 1.2; S.stats.raids++;
-    if (lost) { S.stats.lost++; S.res.food *= 0.9; S.res.wood *= 0.9; S.res.stone *= 0.9; L('入夜後魔獸襲擊東村口：強度 ' + str + '，防禦 ' + d + '，失守。糧食、木柴、石頭各損失一成，沒有人死亡', true); }
-    else { S.res.mats += 2; L('入夜後魔獸襲擊東村口：強度 ' + str + '，防禦 ' + d + '，守住了。從屍體上取得魔獸素材 2', true); }
+  var rd = raidOn(S, S.day);
+  if (rd) {
+    var str = rd.str, d = defense(S, true), lost = d < str * 1.2, who = rd.horde ? '入夜後獸潮湧向東村口' : '入夜後魔獸襲擊東村口', head = who + '：強度 ' + str + '，防禦 ' + d + '，'; S.stats.raids++;
+    if (lost) {
+      var keep = 1 - (rd.horde ? CFG.horde.loss : 0.1); S.stats.lost++; if (!S.has.granary) S.res.food *= keep; S.res.wood *= keep; S.res.stone *= keep;
+      L(head + '失守。' + (S.has.granary ? '木柴、石頭' : '糧食、木柴、石頭') + '各損失' + (rd.horde ? '兩成' : '一成') + (S.has.granary ? '，糧倉守住了' : '') + '，沒有人死亡', true);
+      if (rd.horde) { S.horde = { day: S.day + CFG.horde.again, n: S.horde.n + 1 }; L('獸潮退回森林，' + CFG.horde.again + ' 天後的夜裡會再來；勘定官在路上等消息', true); }
+    } else if (rd.horde) { S.res.mats += 5; S.horde = null; S.tier = 2; S.tierDay = S.day + 1; L(head + '守住了。取得魔獸素材 5', true); L('天亮後王都勘定官' + GUEST + '走進東村口，看過石牆與戰場，當場宣布黑木村升格為鎮', true); }
+    else { S.res.mats += 2; L(head + '守住了。從屍體上取得魔獸素材 2', true); }
   }
   /* 換日 */
   rep.lines.forEach(function (t) { S.log.push('第 ' + S.day + ' 天夜：' + t); });
@@ -431,15 +509,15 @@ function endDay(S) {
   if (S.lord.hurt > 0) { S.ap = Math.max(1, S.ap - 1); S.lord.hurt--; if (S.lord.hurt > 0 && anyPost(S, 'maid')) S.lord.hurt--; }
   Object.keys(S.hurt).forEach(function (k) { if (S.hurt[k] > 0) S.hurt[k]--; });
   var morning = [];
-  if (S.pop < popCap(S) && rnd() < CFG.immig * (S.has.chief2 ? 1.2 : 1) * (1 + nPost(S, 'office') * 0.2) * (net < 0 ? 0.3 : 1)) { S.pop++; morning.push('一名流民在村裡落腳（人口 ' + S.pop + '）'); }
+  if (S.pop < popCap(S) && rnd() < CFG.immig * (S.has.chief3 ? 1.5 : S.has.chief2 ? 1.2 : 1) * (1 + nPost(S, 'office') * 0.2 + nPost(S, 'tavern') * 0.4) * (net < 0 ? 0.3 : 1)) { S.pop++; morning.push('一名流民在村裡落腳（人口 ' + S.pop + '）'); }
   if (caravanDay(S, S.day)) {
     var iron = 8 + nPost(S, 'weave') * 2, hr = S.has.leather2 ? 2 : CFG.hideRate, sw = Math.floor(S.res.hide / hr); S.res.iron += iron + sw; S.res.hide -= sw * hr;
-    S.caravan = { offer: S.has.market ? 2 : 1, bought: 0, met: false };
+    S.caravan = { offer: S.has.market2 ? 3 : S.has.market ? 2 : 1, bought: 0, met: false };
     var cv = '商隊抵達西村口，只停留今天：帶來鐵 ' + iron + (sw ? '，毛皮另換到鐵 ' + sw : '') + '；跟著商隊來的有 ' + S.caravan.offer + ' 人想留下，可以收留';
     morning.push(cv); rep.narrate.push(cv);
   }
   var fc = raidForecast(S);
-  if (fc && fc.known) morning.push(fc.in === 0 ? '今晚魔獸會來襲' + (fc.str ? '（強度 ' + fc.str + '，防禦要 ' + fc.need + '）' : '') : '東邊林子有動靜：' + fc.in + ' 天後會有魔獸來襲' + (fc.str ? '（強度 ' + fc.str + '，防禦要 ' + fc.need + '）' : ''));
+  if (fc && fc.known) morning.push(fc.in === 0 ? (fc.horde ? '今晚獸潮會來' : '今晚魔獸會來襲') + (fc.str ? '（強度 ' + fc.str + '，防禦要 ' + fc.need + '）' : '') : '東邊林子有動靜：' + fc.in + ' 天後會有' + (fc.horde ? '獸潮' : '魔獸來襲') + (fc.str ? '（強度 ' + fc.str + '，防禦要 ' + fc.need + '）' : ''));
   clampAssign(S);
   if (idle(S) > 0) morning.push('有 ' + idle(S) + ' 人還沒派工');
   rep.morning = morning; morning.forEach(function (t) { S.log.push('第 ' + S.day + ' 天晨：' + t); });
@@ -449,28 +527,30 @@ function endDay(S) {
 }
 
 /* ---------- 存檔碼：很短的一行，附在每則玩家訊息後面；面板的存檔不見時可以從對話讀回來 ---------- */
-var HASKEYS = ['well2', 'chief2', 'hut2', 'fence2', 'smith2', 'kitchen2', 'leather2', 'mill2', 'sheep2', 'market', 'tower', 'barracks', 'herb'], RESKEYS = ['food', 'wood', 'stone', 'iron', 'hide', 'mats'], MULTI = ['house', 'farm', 'lumber', 'quarry'], JOBS = ['farm', 'lumber', 'quarry', 'sheep', 'build'], CLS = ['warrior', 'mage', 'priest'], BKEYS = Object.keys(B);
+var HASKEYS = ['well2', 'chief2', 'hut2', 'fence2', 'smith2', 'kitchen2', 'leather2', 'mill2', 'sheep2', 'market', 'tower', 'barracks', 'herb', 'fence3', 'tower2', 'barracks2', 'market2', 'herb2', 'smith3', 'chief3', 'granary', 'tavern', 'chapel'], RESKEYS = ['food', 'wood', 'stone', 'iron', 'hide', 'mats'], MULTI = ['house', 'farm', 'lumber', 'quarry'], JOBS = ['farm', 'lumber', 'quarry', 'sheep', 'build'], CLS = ['warrior', 'mage', 'priest'], BKEYS = Object.keys(B);
 function packSave(S) {
   var mask = 0; HASKEYS.forEach(function (k, i) { if (S.has[k]) mask |= 1 << i; });
   return JSON.stringify([1, S.seq || 0, S.seed, S.day, S.ap, S.tier, S.pop, S.mil, S.lord.name, CLS.indexOf(S.lord.cls), S.lord.hurt,
     RESKEYS.map(function (k) { return Math.round(S.res[k] * 10); }), MULTI.map(function (k) { return S.b[k] || 0; }), MULTI.map(function (k) { return lv2(S, k); }), mask,
     S.q.map(function (x) { return [BKEYS.indexOf(x.k), Math.round(x.left * 2), x.id, S.overseen[x.id] ? 1 : 0, ((x.from && x.from.lumber) || 0) * 10 + ((x.from && x.from.quarry) || 0)]; }), JOBS.map(function (k) { return S.assign[k] || 0; }),
     FOREMEN.map(function (f) { return Math.max(0, f.posts.indexOf(S.post[f.id])); }).join(''), FOREMEN.map(function (f) { return Math.min(9, S.hurt[f.id] || 0); }).join(''),
-    S.run, S.trades, Math.round((S.net || 0) * 10), S.caravan ? [S.caravan.offer, S.caravan.bought, S.caravan.met ? 1 : 0] : 0, S.braced ? 1 : 0, S.hunted || 0,
-    [S.stats.raids || 0, S.stats.lost || 0, S.stats.bought || 0, S.stats.hunts || 0], S.tut, S.card || 0, (S.deck || []).join(','), [S.buff.def || 0, S.buff.days || 0], S.place]);
+    S.run, S.trades, Math.round((S.net || 0) * 10), S.caravan ? [S.caravan.offer, S.caravan.bought, S.caravan.met ? 1 : 0, S.caravan.iron || 0] : 0, S.braced ? 1 : 0, S.hunted || 0,
+    [S.stats.raids || 0, S.stats.lost || 0, S.stats.bought || 0, S.stats.hunts || 0], S.tut, S.card || 0, (S.deck || []).join(','), [S.buff.def || 0, S.buff.days || 0], S.place,
+    MULTI.map(function (k) { return lv3(S, k); }), S.horde ? [S.horde.day, S.horde.n] : 0, S.tierDay || 0]); /* 新欄位只能加在最後面；舊的存檔碼沒有就用預設值 */
 }
 function unpackSave(code) {
   var a; try { a = typeof code === 'string' ? JSON.parse(code) : code; } catch (e) { return null; }
   if (!Array.isArray(a) || a[0] !== 1 || a.length < 31) return null;
   var S = newGame(a[2], { name: String(a[8]).slice(0, 12), cls: CLS[a[9]] || 'warrior' }), i = 0;
-  S.seq = a[1] | 0; S.day = a[3] | 0; S.ap = a[4] | 0; S.tier = a[5] ? 1 : 0; S.pop = a[6] | 0; S.mil = a[7] | 0; S.lord.hurt = a[10] | 0;
+  S.seq = a[1] | 0; S.day = a[3] | 0; S.ap = a[4] | 0; S.tier = Math.max(0, Math.min(2, a[5] | 0)); S.pop = a[6] | 0; S.mil = a[7] | 0; S.lord.hurt = a[10] | 0;
   RESKEYS.forEach(function (k, j) { S.res[k] = Math.max(0, (a[11][j] || 0) / 10); }); S.res.mats = Math.round(S.res.mats); S.res.hide = Math.round(S.res.hide);
-  MULTI.forEach(function (k, j) { S.b[k] = Math.max(0, Math.min(B[k].max, a[12][j] | 0)); S.lv[k] = Math.max(0, Math.min(S.b[k], a[13][j] | 0)); });
+  MULTI.forEach(function (k, j) { S.b[k] = Math.max(0, Math.min(B[k].max, a[12][j] | 0)); S.lv[k] = Math.max(0, Math.min(S.b[k], a[13][j] | 0)); S.lv3[k] = Math.max(0, Math.min(S.lv[k], (a[31] && a[31][j]) | 0)); });
+  S.horde = a[32] ? { day: a[32][0] | 0, n: a[32][1] | 0 } : null; S.tierDay = a[33] | 0;
   S.has = {}; HASKEYS.forEach(function (k, j) { if (a[14] & (1 << j)) S.has[k] = 1; });
   S.q = []; S.overseen = {}; (a[15] || []).slice(0, CFG.queue).forEach(function (x) { var k = BKEYS[x[0]]; if (!k) return; S.q.push({ k: k, left: Math.max(0, x[1] / 2), id: String(x[2]), from: { lumber: Math.floor((x[4] || 0) / 10), quarry: (x[4] || 0) % 10 } }); if (x[3]) S.overseen[String(x[2])] = 1; });
   JOBS.forEach(function (k, j) { S.assign[k] = Math.max(0, a[16][j] | 0); });
   FOREMEN.forEach(function (f, j) { S.post[f.id] = f.posts[+String(a[17]).charAt(j)] || f.posts[0]; var h = +String(a[18]).charAt(j) || 0; if (h) S.hurt[f.id] = h; else delete S.hurt[f.id]; });
-  S.run = a[19] | 0; S.trades = a[20] | 0; S.net = (a[21] || 0) / 10; S.caravan = a[22] ? { offer: a[22][0] | 0, bought: a[22][1] | 0, met: !!a[22][2] } : null; S.braced = !!a[23]; S.hunted = a[24] | 0;
+  S.run = a[19] | 0; S.trades = a[20] | 0; S.net = (a[21] || 0) / 10; S.caravan = a[22] ? { offer: a[22][0] | 0, bought: a[22][1] | 0, met: !!a[22][2], iron: a[22][3] | 0 } : null; S.braced = !!a[23]; S.hunted = a[24] | 0;
   S.stats = { raids: a[25][0] | 0, lost: a[25][1] | 0, bought: a[25][2] | 0, hunts: a[25][3] | 0 }; S.tut = a[26] | 0; S.card = a[27] && cardById(a[27]) ? a[27] : null;
   S.deck = a[28] ? String(a[28]).split(',').filter(function (c) { return cardById(c); }) : []; S.buff = { def: a[29][0] | 0, days: a[29][1] | 0 }; S.place = String(a[30]).slice(0, 12);
   S.log = ['第 ' + S.day + ' 天：帳本從對話紀錄重建。']; S.pending = []; clampAssign(S); return S;
@@ -481,7 +561,7 @@ function stateBlock(S, opt) {
   opt = opt || {}; var r = S.res, pr = presence(S, S.place), fc = raidForecast(S), out = [];
   out.push('[[HMS]]');
   out.push('【帳本】第' + S.day + '天｜' + TIER[S.tier] + '｜領主在' + S.place + '｜糧食' + R(r.food) + ' 木柴' + R(r.wood) + ' 石頭' + R(r.stone) + ' 鐵' + R(r.iron) + (r.mats ? ' 魔獸素材' + r.mats : ''));
-  out.push('【村況】人口' + S.pop + '/' + popCap(S) + '｜民兵' + S.mil + '｜防禦' + defense(S, true) + (fc && fc.known ? '｜魔獸' + (fc.in === 0 ? '今晚' : fc.in + '天後') + '來襲' : ''));
+  out.push('【村況】人口' + S.pop + '/' + popCap(S) + '｜民兵' + S.mil + '｜防禦' + defense(S, true) + (fc && fc.known ? (fc.horde ? '｜獸潮' : '｜魔獸') + (fc.in === 0 ? '今晚' : fc.in + '天後') + '來襲' : ''));
   if (S.q.length) out.push('【工程】' + S.q.map(function (x) { return B[x.k].n + '剩' + fmt(x.left) + '天'; }).join('、'));
   if (S.caravan) out.push('【商隊】今天在西村口');
   out.push('【在場】' + (pr.here.length ? pr.here.join('、') + '（只有在場者能開口）' : '沒有領班在這裡（可以有無名村民，但不要讓不在場的人出現）'));
@@ -506,7 +586,7 @@ var API = { VER: VER, CFG: CFG, B: B, FOREMEN: FOREMEN, POSTS: POSTS, CLASSES: C
   housing: housing, wellCap: wellCap, popCap: popCap, milCap: milCap, labor: labor, defense: defense, slots: slots, used: used, idle: idle, buildNeed: buildNeed,
   production: production, planNet: planNet, nextRaid: nextRaid, raidForecast: raidForecast, raidIndex: raidIndex, raidStrength: raidStrength, caravanDay: caravanDay,
   setAssign: setAssign, autoAssign: autoAssign, clampAssign: clampAssign, setPost: setPost, buildCheck: buildCheck, startBuild: startBuild, buildList: buildList, costText: costText,
-  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, buyMax: buyMax, packSave: packSave, unpackSave: unpackSave, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
+  HUNT: HUNT, ENEMY: ENEMY, CARDS: CARDS, cardById: cardById, cardChoose: cardChoose, cardOptionCheck: cardOptionCheck, lv2: lv2, lv3: lv3, lvAt: lvAt, foremen: foremen, barterMax: barterMax, raidOn: raidOn, milGoal: milGoal, PER3: PER3, GUEST: GUEST, buyMax: buyMax, packSave: packSave, unpackSave: unpackSave, PER2: PER2, HOUSE: HOUSE, HUNTCFG: HUNTCFG, enMax: enMax,
   presence: presence, placeOf: placeOf, act: act, migrate: migrate, nPost: nPost, gateMiss: gateMiss, endDay: endDay, stateBlock: stateBlock, dayEndMessage: dayEndMessage, actionMessage: actionMessage, fmt: fmt };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else G.HMCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);
