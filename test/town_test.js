@@ -13,6 +13,8 @@ ok(C.lvAt(S, 'house', 0) === 3 && C.lvAt(S, 'house', 1) === 2 && C.lvAt(S, 'hous
 S = rich(1); ok(C.foremen(S).length === 18 && C.act(S, { k: 'talk', who: 'rosa' }).err, '酒館蓋好前沒有羅莎'); C.startBuild(S, 'tavern'); C.setAssign(S, 'build', 2); for (i = 0; i < 6 && !S.has.tavern; i++) C.endDay(S);
 ok(S.has.tavern && C.foremen(S).length === 19 && C.act(S, { k: 'talk', who: 'rosa' }).ok, '酒館蓋好後羅莎在'); ok(C.presence(S, '酒館').here.join() === '羅莎', '羅莎在酒館');
 var d0 = C.defense(S); S.has.chapel = 1; ok(C.defense(S) === d0 + 10, '禮拜堂防禦 +10');
+S = rich(1); C.startBuild(S, 'tavern'); C.setAssign(S, 'build', 2); var rp; for (i = 0; i < 6 && !S.has.tavern; i++) rp = C.endDay(S); var dm = C.dayEndMessage(S, rp); ok(/【在場】莉莉絲、羅莎/.test(dm) && !/【不在場】[^\n]*羅莎/.test(dm) && dm.indexOf('明天') < 0, '羅莎第一個清晨在場'); C.endDay(S); ok(!/【在場】[^\n]*羅莎/.test(C.stateBlock(S)), '第二天起回到酒館');
+ok(C.stateBlock(full(2)).indexOf('領主府') > 0 && C.stateBlock(full(2)).indexOf('領主木屋') < 0 && C.stateBlock(full(2)).indexOf('奧爾托（鎮公所）') > 0 && C.packSave(full(2)).indexOf('領主木屋') > 0, '升鎮後地名跟著改，存檔不變');
 // 糧食換鐵
 S = rich(1); S.has.market = 1; S.caravan = { offer: 2, bought: 0, met: false }; C.act(S, { k: 'caravan', n: 0, iron: 3 }); ok(S.res.iron === 500, '市集 Lv1 不能換鐵');
 S.has.market2 = 1; var f0 = S.res.food, r = C.act(S, { k: 'caravan', n: 0, iron: 99 }); ok(S.res.iron === 500 + C.CFG.barter.max && S.res.food === f0 - C.CFG.barter.max * C.CFG.barter.food && /換到鐵/.test(r.result), '換鐵有上限'); C.act(S, { k: 'caravan', n: 0, iron: 5 }); ok(S.res.iron === 500 + C.CFG.barter.max, '同一次商隊不能超過上限');

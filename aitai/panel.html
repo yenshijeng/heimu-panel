@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<!-- heimu-panel aitai build 20261227-1331 -->
-<script>window.HM_BUILD='20261227-1331';</script>
+<!-- heimu-panel aitai build 20261227-1340 -->
+<script>window.HM_BUILD='20261227-1340';</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>黑木村・領主帳本</title>
@@ -78,7 +78,7 @@ textarea{width:100%;resize:vertical}
  * 所有數字只在這裡；介面與 AI 都不自己算。 */
 (function (G) {
 'use strict';
-var VER = '3.1.0';
+var VER = '3.1.1';
 var CFG = {
   laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
   jobs: {
@@ -438,7 +438,7 @@ function act(S, a) {
     if (S.braced) return { err: '已經在備戰了' };
     if ((e = spend(S, 1))) return { err: e };
     S.braced = true; S.place = '東村口'; note(S, '領主到東村口備戰（今晚防禦 +' + CFG.brace + '）');
-    return { ok: true, text: '【備戰】我到東村口，和民兵一起檢查柵欄、分配位置。', result: '今晚防禦 +' + CFG.brace + '，目前 ' + defense(S, true) };
+    return { ok: true, text: '【備戰】我到東村口，和民兵一起檢查' + (S.has.fence3 ? '石牆' : '柵欄') + '、分配位置。', result: '今晚防禦 +' + CFG.brace + '，目前 ' + defense(S, true) };
   }
   if (a.k === 'petition') { /* 聚落 → 鎮：請王都派人勘定，引來獸潮 */
     if (S.tier !== 1) return { err: S.tier < 1 ? '要先升格為聚落' : '已經是鎮了' };
@@ -446,7 +446,7 @@ function act(S, a) {
     var tm = gateMiss(S); if (tm.length) return { err: '條件未滿：' + tm.join('、') };
     S.res.iron -= CFG.town.iron; S.horde = { day: S.day + CFG.horde.wait, n: 1 }; S.place = '村長屋';
     note(S, '送信請王都派勘定官來，同時發現黑森林的魔獸正在聚集');
-    return { ok: true, text: '【請勘】我在村長屋寫了信，請王都派人來勘定，讓黑木村升格為鎮。', result: '信送出去了，用掉鐵 ' + CFG.town.iron + '。信使帶回消息：勘定官三天後到；同時東邊的森林有大批魔獸聚集，' + CFG.horde.wait + ' 天後的夜裡會有獸潮（強度 ' + CFG.horde.str + '，防禦要 ' + Math.ceil(CFG.horde.str * 1.2) + '）。守住才能升鎮' };
+    return { ok: true, text: '【請勘】我在村長屋寫了信，請王都派人來勘定，讓黑木村升格為鎮。', result: '信送出去了，用掉鐵 ' + CFG.town.iron + '。勘定官維克多正好在鄰近領地巡視，今天就用信鴿回了話：三天後到。同一天獵人回報：東邊的森林有大批魔獸聚集，' + CFG.horde.wait + ' 天後的夜裡會有獸潮（強度 ' + CFG.horde.str + '，防禦要 ' + Math.ceil(CFG.horde.str * 1.2) + '）。守住才能升鎮' };
   }
   if (a.k === 'promote') {
     if (S.tier >= 1) return { err: S.tier === 1 ? '已經是聚落；升鎮要請王都派人勘定' : '已經是鎮了' };
@@ -558,7 +558,7 @@ function endDay(S) {
   S.q.forEach(function (x) { var pr = Math.min(1, crew / CFG.buildCrew); crew = Math.max(0, crew - CFG.buildCrew); if (pr > 0 && bonus > 0) { pr += 0.5; bonus--; } x.left = Math.max(0, x.left - pr); if (pr === 0) L(B[x.k].n + '工地沒有人，今天停工'); });
   var back = { lumber: 0, quarry: 0 };
   S.q = S.q.filter(function (x) { if (x.left > 0) return true; var bd = B[x.k]; if (bd.multi) S.b[x.k] = (S.b[x.k] || 0) + 1; else if (bd.up && bd.to === 3) S.lv3[bd.up] = lv3(S, bd.up) + 1; else if (bd.up) S.lv[bd.up] = lv2(S, bd.up) + 1; else S.has[x.k] = 1; L(bd.n + '完工', true);
-    FOREMEN.forEach(function (f) { if (f.need === x.k) { if (S.pop < popCap(S)) S.pop++; L(f.n + '（' + f.role + '）明天一早到村裡，負責' + B[x.k].n, true); } }); if (x.from) { back.lumber += x.from.lumber || 0; back.quarry += x.from.quarry || 0; } return false; });
+    FOREMEN.forEach(function (f) { if (f.need === x.k) { if (S.pop < popCap(S)) S.pop++; L(f.n + '（' + f.role + '）今天一早到了村裡，先來見領主，之後負責' + B[x.k].n, true); } }); if (x.from) { back.lumber += x.from.lumber || 0; back.quarry += x.from.quarry || 0; } return false; });
   if (back.lumber || back.quarry) { /* 當初從伐木場、採石場調來的人，完工後自己回去上工 */
     clampAssign(S); var went = [];
     ['lumber', 'quarry'].forEach(function (j) { var n = Math.max(0, Math.min(back[j], slots(S, j) - S.assign[j], idle(S))); if (n > 0) { S.assign[j] += n; went.push(CFG.jobs[j].n + ' ' + n + ' 人'); } });
@@ -574,7 +574,7 @@ function endDay(S) {
       var keep = 1 - (rd.horde ? CFG.horde.loss : 0.1); S.stats.lost++; if (!S.has.granary) S.res.food *= keep; S.res.wood *= keep; S.res.stone *= keep;
       L(head + '失守。' + (S.has.granary ? '木柴、石頭' : '糧食、木柴、石頭') + '各損失' + (rd.horde ? '兩成' : '一成') + (S.has.granary ? '，糧倉守住了' : '') + '，沒有人死亡', true);
       if (rd.horde) { S.horde = { day: S.day + CFG.horde.again, n: S.horde.n + 1 }; L('獸潮退回森林，' + CFG.horde.again + ' 天後的夜裡會再來；勘定官在路上等消息', true); }
-    } else if (rd.horde) { S.res.mats += 5; S.horde = null; S.tier = 2; S.tierDay = S.day + 1; L(head + '守住了。取得魔獸素材 5', true); L('天亮後王都勘定官' + GUEST + '走進東村口，看過石牆與戰場，當場宣布黑木村升格為鎮', true); }
+    } else if (rd.horde) { S.res.mats += 5; S.horde = null; S.tier = 2; S.tierDay = S.day + 1; L(head + '守住了。取得魔獸素材 5', true); L('天亮後王都勘定官' + GUEST + '從西村口進村，走到東村口看過石牆與戰場，當場宣布黑木村升格為鎮', true); }
     else { S.res.mats += 2; L(head + '守住了。從屍體上取得魔獸素材 2', true); }
   }
   /* 換日 */
@@ -633,11 +633,15 @@ function unpackSave(code) {
 }
 
 /* ---------- 給 AI 的狀態區塊 ---------- */
+/* 建築改名後，送給 AI 的地名跟著改（存檔裡仍用原名）*/
+function naming(S, t) { if (S.tier >= 2) t = t.split('領主木屋').join('領主府'); if (S.has.chief3) t = t.split('村長屋').join('鎮公所'); return t; }
+/* 這一天蓋好建築才來的人：第一個清晨先來見領主，算在場 */
+function arrivals(ev) { return FOREMEN.filter(function (f) { return f.need && ev.some(function (t) { return t.indexOf(f.n + '（' + f.role + '）今天一早到了村裡') === 0; }); }).map(function (f) { return f.n; }); }
 function stateBlock(S, opt) {
-  opt = opt || {}; var r = S.res, pr = presence(S, S.place), fc = raidForecast(S), out = [];
+  opt = opt || {}; var r = S.res, pr = presence(S, S.place), nw = arrivals(opt.events || []); if (nw.length) pr = { here: pr.here.concat(nw), away: pr.away.filter(function (a) { return !nw.some(function (n) { return a.indexOf(n) === 0; }); }) }; var fc = raidForecast(S), out = [];
   out.push('[[HMS]]');
   out.push('【帳本】第' + S.day + '天｜' + TIER[S.tier] + '｜領主在' + S.place + '｜糧食' + R(r.food) + ' 木柴' + R(r.wood) + ' 石頭' + R(r.stone) + ' 鐵' + R(r.iron) + (r.mats ? ' 魔獸素材' + r.mats : ''));
-  out.push('【村況】人口' + S.pop + '/' + popCap(S) + '｜民兵' + S.mil + '｜防禦' + defense(S, true) + (fc && fc.known ? (fc.horde ? '｜獸潮' : '｜魔獸') + (fc.in === 0 ? '今晚' : fc.in + '天後') + '來襲' : ''));
+  out.push('【村況】人口' + S.pop + '/' + popCap(S) + '｜民兵' + S.mil + '｜防禦' + defense(S, true) + '｜東村口是' + (S.has.fence3 ? '石牆與城門' : S.has.fence2 ? '加固的木柵欄' : '木柵欄') + (fc && fc.known ? (fc.horde ? '｜獸潮' : '｜魔獸') + (fc.in === 0 ? '今晚' : fc.in + '天後') + '來襲' : ''));
   if (S.q.length) out.push('【工程】' + S.q.map(function (x) { return B[x.k].n + '剩' + fmt(x.left) + '天'; }).join('、'));
   if (S.caravan) out.push('【商隊】今天在西村口');
   out.push('【在場】' + (pr.here.length ? pr.here.join('、') + '（只有在場者能開口）' : '沒有領班在這裡（可以有無名村民，但不要讓不在場的人出現）'));
@@ -650,13 +654,13 @@ function stateBlock(S, opt) {
   else if (opt.result) out.push('【要演出】把上面的結果寫成這一回合的劇情。');
   else out.push('【要演出】回應領主剛才那句話：只寫過程與在場者的反應。');
   out.push('[[/HMS]]');
-  return out.join('\n');
+  return naming(S, out.join('\n'));
 }
 function dayEndMessage(S, rep) {
   var ev = rep.narrate.slice(), dg = rep.lines.filter(function (t) { return ev.indexOf(t) < 0; }).concat((rep.morning || []).filter(function (t) { return ev.indexOf(t) < 0; }));
-  return '【日結】第 ' + rep.day + ' 天結束，我回到領主木屋過夜；現在是第 ' + S.day + ' 天清晨。\n' + stateBlock(S, { events: ev, digest: dg });
+  return naming(S, '【日結】第 ' + rep.day + ' 天結束，我回到領主木屋過夜；現在是第 ' + S.day + ' 天清晨。\n') + stateBlock(S, { events: ev, digest: dg });
 }
-function actionMessage(S, res) { var dg = S.pending.slice(0, -1); return res.text + '\n' + stateBlock(S, { result: res.result, digest: [] }); }
+function actionMessage(S, res) { var dg = S.pending.slice(0, -1); return naming(S, res.text) + '\n' + stateBlock(S, { result: res.result, digest: [] }); }
 
 var API = { VER: VER, CFG: CFG, B: B, FOREMEN: FOREMEN, POSTS: POSTS, CLASSES: CLASSES, TIER: TIER, clone: clone, newGame: newGame,
   housing: housing, wellCap: wellCap, popCap: popCap, milCap: milCap, labor: labor, defense: defense, slots: slots, used: used, idle: idle, buildNeed: buildNeed,
