@@ -98,7 +98,7 @@ console.log('會用升級的機器人：中位 ' + d2[50] + '、最早 ' + d2[0]
 console.log('存檔碼最長 ' + maxCode + ' 字'); ok(maxCode < 420, '存檔碼要短');
 ok(C.unpackSave('壞掉') === null && C.unpackSave('[2,1]') === null, '壞的存檔碼不會當掉');
 if (process.argv[2]) play(process.argv[2], true);
-// 5c 完工後調去的人自己回去；買人上限
+// 5c 完工後調去的人自己回去；收留上限
 (function () {
   var S = C.newGame('back', { cls: 'warrior' }); S.tut = 0; C.autoAssign(S); S.res.wood = 200; S.res.stone = 200;
   var l0 = S.assign.lumber, q0 = S.assign.quarry, r = C.startBuild(S, 'house');
@@ -107,8 +107,8 @@ if (process.argv[2]) play(process.argv[2], true);
   for (var i = 0; i < 4 && S.q.length; i++) C.endDay(S);
   ok(!S.q.length && S.assign.lumber === l0 && S.assign.quarry === q0, '完工後人回到原崗位 ' + S.assign.lumber + '/' + l0 + ' ' + S.assign.quarry + '/' + q0);
   S.caravan = { offer: 2, bought: 0, met: false }; S.res.food = 80; var bm = C.buyMax(S);
-  ok(bm.n === 0 && /糧食不夠/.test(bm.why), '糧食不夠時買人上限 0 並說明原因');
-  S.res.food = 60 + S.pop * 4; ok(C.buyMax(S).n >= 1 || /住房/.test(C.buyMax(S).why), '糧食夠就能買');
+  ok(bm.n === 0 && /糧食不夠/.test(bm.why), '糧食不夠時收留上限 0 並說明原因');
+  S.res.food = 60 + S.pop * 4; ok(C.buyMax(S).n >= 1 || /住房/.test(C.buyMax(S).why), '糧食夠就能收留');
 })();
 // 5d 市集交易要接待商隊才算；升格前民兵練到門檻就停
 (function () {

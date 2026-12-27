@@ -22,7 +22,7 @@ var M = {
     edge:    { n: '森林邊緣',   x: 93, y: 43, w: 10,  img: 'b_edge', flat: 1 },
     mid:     { n: '森林中層',   x: 93, y: 21, w: 10,  img: 'b_mid', flat: 1 }
   },
-  /* 只能蓋一座的建築的預留地（第一版只有 Lv1） */
+  /* 只能蓋一座的建築的預留地（只有 Lv1） */
   unique: {
     market:   { x: 14, y: 71, w: 10,  img: 'b_market' },
     herb:     { x: 76, y: 46, w: 7.5, img: 'b_herb' },

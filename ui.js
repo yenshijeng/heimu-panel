@@ -1,7 +1,7 @@
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.14.0';
+var C = window.HMCore, UIVER = '2.15.0';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
@@ -81,6 +81,9 @@ function snapSync(items, reason) {
   }
   var k = -1; for (var i = a.length - 1; i >= 0; i--) if (ids[a[i].id]) { k = i; break; }
   if (k === a.length - 1) return;                      /* 最新的行動還在，沒有回溯 */
+  if (reason === 'edit' && k === a.length - 2 && lastUser && !a.some(function (x) { return x.id === lastUser.id; })) {
+    a[a.length - 1].id = lastUser.id; KS.set('snaps', JSON.stringify(a)); return; /* 玩家改寫了最後一則行動：訊息換了編號，帳本不退 */
+  }
   if (k < 0 && items.length >= 40) return;             /* 行動都在 40 則以外，無法判斷，不動 */
   var back = a[k + 1], u = J('undo') || [], fromChat = k < 0 ? codeIn(items) : null; /* 回溯得比快照還深：改用對話裡最後一則的存檔碼 */
   if (fromChat) back = { s: JSON.stringify(fromChat) };
@@ -91,10 +94,11 @@ function snapSync(items, reason) {
 }
 function aitSend(line, block, pre) {
   pendingAttach = block; busy = true; unsent = null; if (pre != null) snapAdd(pre);
+  var pre0 = pre;
   AIT.send({ text: line, mode: 'send' }).then(function (r) {
     if (r && r.ok) return;
     snapDropPending();
-    pendingAttach = null; busy = false; unsent = { line: line, block: block };
+    pendingAttach = null; busy = false; unsent = { line: line, block: block, pre: pre0 };
     toast('這則沒有送出去（' + ((r && r.error) || '平台忙碌') + '）。帳本已經記好了，到「劇情」頁按「重送」就好'); render();
   });
 }
@@ -222,11 +226,11 @@ function tutBar() { return S.tut >= 0 && TUT[S.tut] ? '<div class="tut"><span>' 
 function nextBar() {
   if (S.tut >= 0 || S.hunt || S.card) return '';
   var fc = C.raidForecast(S), miss = C.gateMiss(S), idle = C.idle(S), t;
-  if (S.tier >= 1) t = '黑木村已經是聚落，第一版的目標達成了。可以繼續經營。';
-  else if (fc && fc.known && fc.need && C.defense(S) < fc.need) t = '魔獸' + (fc.in === 0 ? '今晚' : fc.in + ' 天後') + '來襲，防禦 ' + C.defense(S) + '，要 ' + fc.need + ' 才守得住：調人當民兵、蓋柵欄，或當天到東村口備戰。';
+  if (fc && fc.known && fc.need && C.defense(S) < fc.need) t = '魔獸' + (fc.in === 0 ? '今晚' : fc.in + ' 天後') + '來襲，防禦 ' + C.defense(S) + '，要 ' + fc.need + ' 才守得住：調人當民兵、蓋柵欄，或當天到東村口備戰。';
   else if (idle > 0) t = '還有 ' + idle + ' 個人沒有工作，到「派工」安排。';
   else if (C.slots(S, 'sheep') > 0 && !S.assign.sheep && C.production(S).food < C.production(S).eat) t = '糧食入不敷出，而羊圈沒人顧：到「派工」調人過去。';
   else if (S.caravan && S.has.market && S.trades < 1 && !S.caravan.met && S.tier < 1) t = '商隊在西村口：有市集了，去接待一次就算完成「市集交易」。';
+  else if (S.tier >= 1) t = '黑木村已經是聚落了。日子照常過：顧好糧食，守住每一次魔獸來襲。';
   else if (!miss.length) t = '條件都齊了，到「村務」宣布升格。';
   else if (S.ap < 1) t = '今天的行動用完了，到「村務」結束這一天。離聚落還差：' + miss.slice(0, 2).join('、') + (miss.length > 2 ? ' 等 ' + miss.length + ' 項' : '') + '。';
   else t = '離聚落還差：' + miss.slice(0, 3).join('、') + (miss.length > 3 ? ' 等 ' + miss.length + ' 項' : '') + '。';
@@ -266,10 +270,10 @@ function pageVillage() {
   h += btn('hunt', '親自出獵・邊緣<small>1 點</small>', busy || S.ap < 1 || S.lord.hurt > 0, '', ' data-z="edge"');
   h += btn('hunt', '親自出獵・中層<small>2 點' + (S.has.hut2 ? '' : '｜要獵人小屋 Lv2') + '</small>', busy || S.ap < 2 || !S.has.hut2 || S.lord.hurt > 0, '', ' data-z="mid"');
   h += btn('patrol', '巡視村子<small>1 點｜會遇到要你決定的事</small>', busy || S.ap < 1);
-  if (S.caravan) { var left = S.caravan.offer - S.caravan.bought; h += '<span class="grp">' + btn('caravan', '接待商隊' + (S.caravan.met ? '（已接待）' : '<small>1 點</small>'), busy || (!S.caravan.met && S.ap < 1)) + (left > 0 ? '<select id="buyn">' + [0, 1, 2].filter(function (n) { return n <= left; }).map(function (n) { var bm = C.buyMax(S).n; return '<option value="' + n + '"' + (n === Math.min(buyN, left, bm) ? ' selected' : '') + (n > bm ? ' disabled' : '') + '>' + (n ? '買 ' + n + ' 人（糧 ' + n * C.CFG.slave.food + '）' + (n > bm ? '買不起' : '') : '只接待，不買人') + '</option>'; }).join('') + '</select>' : '') + (left > 0 && C.buyMax(S).why ? '<small class="warn" style="display:block;margin-top:4px">' + C.buyMax(S).why + '</small>' : '') + '</span>'; }
+  if (S.caravan) { var left = S.caravan.offer - S.caravan.bought; h += '<span class="grp">' + btn('caravan', '接待商隊' + (S.caravan.met ? '（已接待）' : '<small>1 點</small>'), busy || (!S.caravan.met && S.ap < 1)) + (left > 0 ? '<select id="buyn">' + [0, 1, 2].filter(function (n) { return n <= left; }).map(function (n) { var bm = C.buyMax(S).n; return '<option value="' + n + '"' + (n === Math.min(buyN, left, bm) ? ' selected' : '') + (n > bm ? ' disabled' : '') + '>' + (n ? '收留 ' + n + ' 人（安家糧 ' + n * C.CFG.settle.food + '）' + (n > bm ? '糧不夠' : '') : '只接待，不收留') + '</option>'; }).join('') + '</select>' : '') + (left > 0 && C.buyMax(S).why ? '<small class="warn" style="display:block;margin-top:4px">' + C.buyMax(S).why + '</small>' : '') + '</span>'; }
   if (C.raidIndex(S.day) >= 0) h += btn('brace', S.braced ? '已在備戰' : '到東村口備戰<small>1 點｜防禦 +' + C.CFG.brace + '</small>', busy || S.braced || S.ap < 1, 'warnb');
   h += '</div><div class="row">' + btn('end', '結束這一天', busy, 'pri') + '</div></div>';
-  h += '<div class="card"><h3>升格為聚落</h3>' + (S.tier >= 1 ? '<p>黑木村已經是聚落了。第一版的目標到這裡；你可以繼續經營。</p>' : (miss.length ? '<p class="muted">還缺：</p><ul class="miss"><li>' + miss.map(esc).join('</li><li>') + '</li></ul>' : '<p>條件都滿了。</p>') + btn('promote', '宣布升格', busy || miss.length > 0, 'pri')) + '</div>';
+  h += '<div class="card"><h3>升格為聚落</h3>' + (S.tier >= 1 ? '<p>黑木村已經是聚落了。王都的文書認了這塊地，往後的日子還是要自己守。</p>' : (miss.length ? '<p class="muted">還缺：</p><ul class="miss"><li>' + miss.map(esc).join('</li><li>') + '</li></ul>' : '<p>條件都滿了。</p>') + btn('promote', '宣布升格', busy || miss.length > 0, 'pri')) + '</div>';
   h += '<div class="card"><h3>預估</h3><p>今晚糧食淨變化約 ' + (pn >= 0 ? '+' : '') + R(pn) + '（要連續 ' + C.CFG.gate.surplusDays + ' 天 ≥ +' + C.CFG.gate.surplus + '，目前 ' + S.run + ' 天）</p>' +
     '<p>' + (fc ? (fc.known ? '魔獸' + (fc.in === 0 ? '今晚' : fc.in + ' 天後') + '來襲' + (fc.str ? '，強度 ' + fc.str + '，防禦要 ' + fc.need + '（現在 ' + C.defense(S, true) + '）' : '，強度不明（蓋瞭望塔才看得到）') : '東邊林子目前安靜') : '') + '</p></div>';
   return h;
@@ -380,7 +384,7 @@ function sheet() {
     else if (t[1] === 'sheep') body = stepper('sheep') + '<p class="muted">有人顧才有糧食與毛皮。</p>';
     else if (t[1] === 'plaza') body = '<p>村子的正中央。</p><div class="row">' + btn('patrol', '巡視村子<small>1 點</small>', busy || S.ap < 1) + '</div>';
     else if (t[1] === 'egate') { var fc = C.raidForecast(S); body = '<p>柵欄與東村口。防禦 ' + C.defense(S, true) + '（民兵 ' + S.mil + ' 人）。' + (fc && fc.known ? '<span class="warn">魔獸' + (fc.in === 0 ? '今晚' : fc.in + ' 天後') + '來襲' + (fc.str ? '，強度 ' + fc.str + '，防禦要 ' + fc.need : '，強度不明（蓋瞭望塔才看得到）') + '。</span>' : '東邊林子目前安靜。') + '</p>' + (C.raidIndex(S.day) >= 0 ? '<div class="row">' + btn('brace', S.braced ? '已在備戰' : '備戰<small>1 點｜防禦 +' + C.CFG.brace + '</small>', busy || S.braced || S.ap < 1, 'warnb') + '</div>' : ''); }
-    else if (t[1] === 'wgate') { if (S.caravan) { var left = S.caravan.offer - S.caravan.bought; body = '<p>商隊今天在這裡，只停留一天。</p><div class="row"><span class="grp">' + btn('caravan', '接待商隊' + (S.caravan.met ? '（已接待）' : '<small>1 點</small>'), busy || (!S.caravan.met && S.ap < 1), 'pri') + (left > 0 ? '<select id="buyn">' + [0, 1, 2].filter(function (n) { return n <= left; }).map(function (n) { var bm = C.buyMax(S).n; return '<option value="' + n + '"' + (n === Math.min(buyN, left, bm) ? ' selected' : '') + (n > bm ? ' disabled' : '') + '>' + (n ? '買 ' + n + ' 人（糧 ' + n * C.CFG.slave.food + '）' + (n > bm ? '買不起' : '') : '只接待，不買人') + '</option>'; }).join('') + '</select>' : '') + (left > 0 && C.buyMax(S).why ? '<small class="warn" style="display:block;margin-top:4px">' + C.buyMax(S).why + '</small>' : '') + '</span></div>'; } else { var nd = S.day + 1; while (nd < S.day + 12 && !C.caravanDay(S, nd)) nd++; body = '<p>通往王都的土路。下一支商隊大約第 ' + nd + ' 天到。</p>'; } }
+    else if (t[1] === 'wgate') { if (S.caravan) { var left = S.caravan.offer - S.caravan.bought; body = '<p>商隊今天在這裡，只停留一天。</p><div class="row"><span class="grp">' + btn('caravan', '接待商隊' + (S.caravan.met ? '（已接待）' : '<small>1 點</small>'), busy || (!S.caravan.met && S.ap < 1), 'pri') + (left > 0 ? '<select id="buyn">' + [0, 1, 2].filter(function (n) { return n <= left; }).map(function (n) { var bm = C.buyMax(S).n; return '<option value="' + n + '"' + (n === Math.min(buyN, left, bm) ? ' selected' : '') + (n > bm ? ' disabled' : '') + '>' + (n ? '收留 ' + n + ' 人（安家糧 ' + n * C.CFG.settle.food + '）' + (n > bm ? '糧不夠' : '') : '只接待，不收留') + '</option>'; }).join('') + '</select>' : '') + (left > 0 && C.buyMax(S).why ? '<small class="warn" style="display:block;margin-top:4px">' + C.buyMax(S).why + '</small>' : '') + '</span></div>'; } else { var nd = S.day + 1; while (nd < S.day + 12 && !C.caravanDay(S, nd)) nd++; body = '<p>通往王都的土路。下一支商隊大約第 ' + nd + ' 天到。</p>'; } }
     else if (t[1] === 'edge') body = '<p>小型獵物，風險低。結果當場擲骰決定。</p><div class="row">' + btn('hunt', '親自出獵<small>1 點</small>', busy || S.ap < 1 || S.lord.hurt > 0, 'pri', ' data-z="edge"') + '</div>' + (S.lord.hurt > 0 ? '<p class="warn">你的傷還沒好。</p>' : '');
     else if (t[1] === 'mid') body = '<p>魔獸出沒，有機會帶回魔獸素材，也比較容易受傷。結果當場擲骰決定。</p><div class="row">' + btn('hunt', '親自出獵<small>2 點' + (S.has.hut2 ? '' : '｜要獵人小屋 Lv2') + '</small>', busy || S.ap < 2 || !S.has.hut2 || S.lord.hurt > 0, 'pri', ' data-z="mid"') + '</div>';
   } else if (t[0] === 'u') { title = C.B[t[1]].n; body = S.has[t[1]] ? '<p>' + C.B[t[1]].eff + '</p>' : ''; if (!S.has[t[1]]) { upk = t[1]; img = ''; } }
@@ -396,6 +400,7 @@ function sheet() {
   var pa = peopleFor(key); if (pa.length) h += '<p class="muted">在這裡的人：</p><div class="acts">' + pa.map(function (f3) { var hu = S.hurt[f3.id] > 0; return '<span class="grp">' + btn('msel', '<span class="pf">' + face(f3.id) + '<span>' + f3.n + '<small>' + (hu ? '休養中' : C.POSTS[S.post[f3.id]].n) + '</small></span></span>', false, '', ' data-s="p:' + f3.id + '"') + btn('talkto', '談談<small>1 點</small>', busy || S.ap < 1 || hu || !!C.POSTS[S.post[f3.id]].away, '', ' data-who="' + f3.id + '"') + '</span>'; }).join('') + '</div>';
   return h + '</div>';
 }
+var tutScrolled = -1;
 function render() {
   var keep = document.activeElement && document.activeElement.id === 'say';
   if (keep) draft = document.activeElement.value;
@@ -413,8 +418,10 @@ function render() {
       : mapBlock() + tabs + '<div class="pg' + (!mapSel && tab === 'story' ? ' full' : '') + '">' + pg + '</div>';
   }
   if (modal) h += '<div class="mask"><div class="modal"><h3>' + esc(modal.title) + '</h3>' + modal.body + '<div class="row">' + modal.buttons.map(function (b, i) { return '<button data-a="modal" data-i="' + i + '" class="' + (i ? '' : 'pri') + '">' + esc(b[0]) + '</button>'; }).join('') + '</div></div></div>';
+  var mw0 = document.querySelector('.mapwrap'), mLeft = mw0 ? mw0.scrollLeft : 0;
   var sc = document.querySelector('.pg'), top = sc ? sc.scrollTop : 0, so = document.getElementById('story'), sTop = so ? so.scrollTop : 0, atEnd = !so || so.scrollHeight - so.scrollTop - so.clientHeight < 40;
   app.innerHTML = h;
+  var mw1 = document.querySelector('.mapwrap'); if (mw1) { if (S && S.tut === 3 && tutScrolled !== 3) { tutScrolled = 3; mLeft = mw1.scrollWidth; } mw1.scrollLeft = mLeft; } /* 手機地圖：重畫後留在原本捲到的位置；教學第 4 步帶到右邊的森林 */
   var st = document.getElementById('story'); if (st) { if (scrollStory || atEnd) st.scrollTop = st.scrollHeight; else st.scrollTop = sTop; scrollStory = false; }
   var np = document.querySelector('.pg'); if (np) np.scrollTop = top;
   if (keep) { var s = document.getElementById('say'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
@@ -431,7 +438,7 @@ app.addEventListener('click', function (e) {
   else if (a === 'mapfold') { mapFold = !mapFold; render(); }
   else if (a === 'talkto') { if (doAct({ k: 'talk', who: b.dataset.who }) && S.tut === 2) { S.tut = 3; save(); render(); } }
   else if (a === 'carry') { var ot = (KS.others || [])[+b.dataset.i]; if (ot) { KS.del('fresh'); S = C.migrate(JSON.parse(ot.save)); S.convId = KS.info.chat.id; story = []; lastRep = null; KS.del('undo'); preSnap = 'null'; save(); render(); arm(); sendToAI('【接續進度】我翻開領主帳本，接著之前的日子繼續。\n' + C.stateBlock(S, { digest: S.log.slice(-6) }), '【接續進度】'); } }
-  else if (a === 'resend') { if (unsent && AIT) { var u2 = unsent; aitSend(u2.line, u2.block); render(); } }
+  else if (a === 'resend') { if (unsent && AIT) { var u2 = unsent; aitSend(u2.line, u2.block, u2.pre); render(); } }
   else if (a === 'tutskip') { S.tut = -1; save(); render(); }
   else if (a === 'tab') { if (S.tut === 0 && b.dataset.k === 'work') { S.tut = 1; save(); } if (S.card) { toast('先決定眼前這件事'); return; } mapSel = ''; tab = b.dataset.k; mapFold = true; /* 點下方分頁時自動收起地圖，把空間讓給內容；要看地圖按「展開地圖」，每天早上也會自動展開 */ if (tab === 'story') scrollStory = true; render(); }
   else if (a === 'talk') { var ws = document.getElementById('who'); if (ws) talkWho = ws.value; if (doAct({ k: 'talk', who: talkWho }) && S.tut === 2) { S.tut = 3; save(); render(); } }

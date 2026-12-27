@@ -8,6 +8,7 @@
   setInterval(function () { localStorage.setItem(IK, JSON.stringify(items)); }, 100);
   window.__fake = { sent: [], st: st, failNext: false,
     reply: function (t, reason) { items.push({ id: 'a' + (++n), role: 'assistant', content: t }); emit('generating', { on: false }); emit('messages', { items: items.slice(-40), reason: reason || 'append' }); },
+    editLast: function (t) { var i = items.length - 1; while (i >= 0 && items[i].role !== 'user') i--; if (i < 0) return; items = items.slice(0, i); items.push({ id: 'u' + (++n), role: 'user', content: t }); emit('messages', { items: items.slice(-40), reason: 'edit' }); },
     rollbackTo: function (n) { items = items.slice(0, n); emit('messages', { items: items.slice(-40), reason: 'rollback' }); }, count: function () { return items.length; },
     userType: function (t) { return window.aitai.send({ text: t, mode: 'send' }); }, emit: emit };
   window.aitai = {

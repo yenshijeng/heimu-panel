@@ -2,7 +2,7 @@
  * 所有數字只在這裡；介面與 AI 都不自己算。 */
 (function (G) {
 'use strict';
-var VER = '2.4.0';
+var VER = '2.5.0';
 var CFG = {
   laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
   jobs: {
@@ -12,8 +12,8 @@ var CFG = {
     sheep:  { n: '羊圈',   slots: 1, per: 2,  res: 'food'  }
   },
   gate: { pop: 26, housing: 28, def: 38, mil: 6, surplusDays: 3, surplus: 5, mats: 4, lump: { wood: 130, stone: 80 } },
-  immig: 0.5, slave: { food: 60, keep: 4 }, hideRate: 3,
-  raidFirst: 7, raidEvery: 5, raidStr: [14, 22, 30, 40, 50], raidWarn: 2, brace: 8
+  immig: 0.5, settle: { food: 60, keep: 4 }, hideRate: 3,
+  raidFirst: 7, raidEvery: 5, raidStr: [14, 22, 30, 40, 50], raidCap: 60, raidWarn: 2, brace: 8
 };
 /* cost: [木, 石, 鐵, 工期(滿編天數)]；multi=可蓋多座；up=升級(只有一次) */
 var B = {
@@ -34,7 +34,7 @@ var B = {
   leather2: { n: '皮革工坊 Lv2', cost: [30, 10, 2, 2], eff: '毛皮 2 張就能跟商隊換鐵 1（原本 3 張）' },
   mill2:    { n: '磨坊 Lv2',     cost: [50, 20, 2, 2], eff: '每座有人的農田每天多 2 糧' },
   sheep2:   { n: '羊圈 Lv2',     cost: [30, 0, 0, 1],  eff: '羊圈工位 1→2' },
-  market:   { n: '市集',         cost: [70, 30, 5, 3], eff: '商隊每 3 天來、可買 2 人' },
+  market:   { n: '市集',         cost: [70, 30, 5, 3], eff: '商隊每 3 天來、可收留 2 人' },
   tower:    { n: '瞭望塔',       cost: [60, 30, 0, 3], eff: '防禦 +10、提前 3 天預警並看得到強度' },
   barracks: { n: '兵營',         cost: [60, 40, 5, 3], eff: '民兵上限 3→10' },
   herb:     { n: '草藥屋',       cost: [50, 20, 0, 2], eff: '受傷休養 −1 天' }
@@ -177,7 +177,7 @@ function production(S) {
 }
 function planNet(S) { var p = production(S); return p.food + p.huntAvg - p.eat; }
 function raidIndex(day) { if (day < CFG.raidFirst || (day - CFG.raidFirst) % CFG.raidEvery) return -1; return (day - CFG.raidFirst) / CFG.raidEvery; }
-function raidStrength(i) { var t = CFG.raidStr; return i < t.length ? t[i] : t[t.length - 1] + (i - t.length + 1) * 10; }
+function raidStrength(i) { var t = CFG.raidStr; return i < t.length ? t[i] : Math.min(CFG.raidCap, t[t.length - 1] + (i - t.length + 1) * 10); }
 function nextRaid(S) { for (var d = S.day; d < S.day + 40; d++) { var i = raidIndex(d); if (i >= 0) return { day: d, str: raidStrength(i), in: d - S.day }; } return null; }
 function raidForecast(S) {
   var r = nextRaid(S); if (!r) return null; var warn = S.has.tower ? 3 : CFG.raidWarn;
@@ -243,11 +243,11 @@ function startBuild(S, k) {
   note(S, '開工：' + d.n + (crew < CFG.buildCrew ? '（工地只有 ' + crew + ' 人）' : ''));
   return { ok: true, crew: crew, moved: moved };
 }
-function buyMax(S) { /* 今天最多買得起幾個人，以及買不起的原因 */
+function buyMax(S) { /* 今天最多能收留幾個人，以及收不了的原因 */
   if (!S.caravan) return { n: 0, why: '' };
   var left = S.caravan.offer - S.caravan.bought, room = popCap(S) - S.pop, n = 0, food = S.res.food, pop = S.pop;
-  while (n < left && n < room && food >= CFG.slave.food + pop * CFG.slave.keep) { food -= CFG.slave.food; pop++; n++; }
-  var why = n >= left ? '' : n >= room ? '住房或水井容量已滿' : '糧食不夠：每人 ' + CFG.slave.food + '，買完還要留 ' + (S.pop + n) * CFG.slave.keep + ' 給全村（現有 ' + Math.floor(S.res.food) + '）';
+  while (n < left && n < room && food >= CFG.settle.food + pop * CFG.settle.keep) { food -= CFG.settle.food; pop++; n++; }
+  var why = n >= left ? '' : n >= room ? '住房或水井容量已滿' : '糧食不夠：每人 ' + CFG.settle.food + '，之後還要留 ' + (S.pop + n) * CFG.settle.keep + ' 給全村（現有 ' + Math.floor(S.res.food) + '）';
   return { n: n, why: why };
 }
 function costText(c) { return '木' + c[0] + (c[1] ? ' 石' + c[1] : '') + (c[2] ? ' 鐵' + c[2] : ''); }
@@ -301,11 +301,11 @@ function act(S, a) {
     if (!S.caravan.met && S.has.market) { S.trades++; if (S.trades === 1) note(S, '第一次在市集接待商隊，往後商隊會把黑木村排進固定路線'); } /* 有市集後接待商隊才算一次市集交易 */
     S.caravan.met = true; S.place = '西村口';
     var got = 0;
-    for (var i = 0; i < n; i++) { if (S.pop >= popCap(S) || S.res.food < CFG.slave.food + S.pop * CFG.slave.keep) break; S.res.food -= CFG.slave.food; S.pop++; got++; }
+    for (var i = 0; i < n; i++) { if (S.pop >= popCap(S) || S.res.food < CFG.settle.food + S.pop * CFG.settle.keep) break; S.res.food -= CFG.settle.food; S.pop++; got++; }
     S.caravan.bought += got; S.stats.bought += got;
-    if (n && !got) return { ok: true, text: '【商隊】我到西村口接待商隊。', result: '想買人但買不成：' + (S.pop >= popCap(S) ? '住房或水井容量已滿' : '糧食不夠（每人 ' + CFG.slave.food + '，買完要留 ' + S.pop * CFG.slave.keep + '）') };
-    if (got) note(S, '向商隊買下 ' + got + ' 人，成為村民');
-    return { ok: true, text: '【商隊】我到西村口接待商隊' + (got ? '，談妥帶 ' + got + ' 個人留下' : '，看看他們帶了什麼') + '。', result: got ? '糧食 −' + got * CFG.slave.food + '，人口 +' + got + '；他們從今天起就是黑木村的村民' : '今天沒有買人' };
+    if (n && !got) return { ok: true, text: '【商隊】我到西村口接待商隊。', result: '想收留人但辦不到：' + (S.pop >= popCap(S) ? '住房或水井容量已滿' : '糧食不夠（每人 ' + CFG.settle.food + '，之後要留 ' + S.pop * CFG.settle.keep + '）') };
+    if (got) note(S, '收留商隊帶來的 ' + got + ' 人，成為村民');
+    return { ok: true, text: '【商隊】我到西村口接待商隊' + (got ? '，談妥帶 ' + got + ' 個人留下' : '，看看他們帶了什麼') + '。', result: got ? '安家糧 −' + got * CFG.settle.food + '，人口 +' + got + '；他們從今天起就是黑木村的村民' : '今天沒有收留人' };
   }
   if (a.k === 'brace') {
     if (raidIndex(S.day) < 0) return { err: '今天沒有襲擊預警' };
@@ -367,7 +367,7 @@ function huntRoll(S, zone) {
   S.res.food += L.food; S.res.hide += L.hide; S.res.mats += L.mats; if (hurt) S.lord.hurt = Math.max(S.lord.hurt, hurt);
   var head = hurt === 2 ? '被打倒、空手逃回' : (kills.length ? '打到' + kills.join('、') : '空手而回');
   var res = '出獵結果：' + head + '。糧食 +' + L.food + (L.hide ? '、毛皮 +' + L.hide : '') + (L.mats ? '、魔獸素材 +' + L.mats : '') + '。' +
-    (hurt === 2 ? '領主本人受了重傷，接下來兩天各少一個行動點。' : hurt === 1 ? '領主本人受了輕傷，明天少一個行動點。' : '領主沒有受傷。') + '過程：' + sum.join('；') + '。';
+    (hurt === 2 ? (anyPost(S, 'maid') ? '領主本人受了重傷，有人照料，明天少一個行動點、後天就能恢復。' : '領主本人受了重傷，接下來兩天各少一個行動點。') : hurt === 1 ? '領主本人受了輕傷，明天少一個行動點。' : '領主沒有受傷。') + '過程：' + sum.join('；') + '。';
   note(S, '領主到' + where + '出獵：' + head + '，糧食 +' + L.food + (L.mats ? '、素材 +' + L.mats : '') + (hurt ? '，受傷' : ''));
   S.place = '東村口';
   return { ok: true, text: '【出獵】我帶著武器進' + where + '打獵，傍晚前從東村口回到村裡。', result: res, loot: L, hurt: hurt };
@@ -396,8 +396,8 @@ function endDay(S) {
   var huntFood = 0;
   if (anyPost(S, 'hunt')) {
     var h = rnd();
-    if (h < 0.1) huntFood = 12; else if (h < 0.7) huntFood = 8; else if (h < 0.9) huntFood = 0; else if (h < 0.99) { huntFood = 4; S.hurt.alicia = S.has.herb || S.lord.cls === 'priest' ? 1 : 2; L('艾莉西亞出獵受了輕傷，要休養 ' + S.hurt.alicia + ' 天', true); }
-    else { huntFood = 0; S.hurt.alicia = S.has.herb || S.lord.cls === 'priest' ? 4 : 5; L('艾莉西亞出獵受了重傷，要休養 ' + S.hurt.alicia + ' 天', true); }
+    if (h < 0.1) huntFood = 12; else if (h < 0.7) huntFood = 8; else if (h < 0.9) huntFood = 0; else if (h < 0.99) { huntFood = 4; var hd = S.has.herb || S.lord.cls === 'priest' ? 1 : 2; S.hurt.alicia = hd + 1; L('艾莉西亞出獵受了輕傷，要休養 ' + hd + ' 天', true); }
+    else { huntFood = 0; var hd2 = S.has.herb || S.lord.cls === 'priest' ? 4 : 5; S.hurt.alicia = hd2 + 1; L('艾莉西亞出獵受了重傷，要休養 ' + hd2 + ' 天', true); }
   }
   var net = p.food + huntFood - p.eat;
   S.res.food += net; S.res.wood += p.wood; S.res.stone += p.stone; S.res.hide += p.hide; S.net = net;
@@ -428,15 +428,14 @@ function endDay(S) {
   if (S.buff && S.buff.days > 0) { S.buff.days--; if (!S.buff.days) S.buff.def = 0; }
   S.card = null;
   S.day++; S.ap = CFG.ap; S.braced = false; S.overseen = {}; S.hunted = 0; S.caravan = null; S.ended = false; S.place = '領主木屋';
-  if (S.lord.hurt > 0 && anyPost(S, 'maid')) S.lord.hurt--;
-  if (S.lord.hurt > 0) { S.ap = Math.max(1, S.ap - 1); S.lord.hurt--; }
+  if (S.lord.hurt > 0) { S.ap = Math.max(1, S.ap - 1); S.lord.hurt--; if (S.lord.hurt > 0 && anyPost(S, 'maid')) S.lord.hurt--; }
   Object.keys(S.hurt).forEach(function (k) { if (S.hurt[k] > 0) S.hurt[k]--; });
   var morning = [];
   if (S.pop < popCap(S) && rnd() < CFG.immig * (S.has.chief2 ? 1.2 : 1) * (1 + nPost(S, 'office') * 0.2) * (net < 0 ? 0.3 : 1)) { S.pop++; morning.push('一名流民在村裡落腳（人口 ' + S.pop + '）'); }
   if (caravanDay(S, S.day)) {
     var iron = 8 + nPost(S, 'weave') * 2, hr = S.has.leather2 ? 2 : CFG.hideRate, sw = Math.floor(S.res.hide / hr); S.res.iron += iron + sw; S.res.hide -= sw * hr;
     S.caravan = { offer: S.has.market ? 2 : 1, bought: 0, met: false };
-    var cv = '商隊抵達西村口，只停留今天：帶來鐵 ' + iron + (sw ? '，毛皮另換到鐵 ' + sw : '') + '；可以買 ' + S.caravan.offer + ' 人';
+    var cv = '商隊抵達西村口，只停留今天：帶來鐵 ' + iron + (sw ? '，毛皮另換到鐵 ' + sw : '') + '；跟著商隊來的有 ' + S.caravan.offer + ' 人想留下，可以收留';
     morning.push(cv); rep.narrate.push(cv);
   }
   var fc = raidForecast(S);

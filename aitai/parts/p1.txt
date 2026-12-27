@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<!-- heimu-panel aitai build 20261225-0930 -->
-<script>window.HM_BUILD='20261225-0930';</script>
+<!-- heimu-panel aitai build 20261227-0154 -->
+<script>window.HM_BUILD='20261227-0154';</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>黑木村・領主帳本</title>
@@ -78,7 +78,7 @@ textarea{width:100%;resize:vertical}
  * 所有數字只在這裡；介面與 AI 都不自己算。 */
 (function (G) {
 'use strict';
-var VER = '2.4.0';
+var VER = '2.5.0';
 var CFG = {
   laborRate: 0.65, ap: 3, queue: 2, buildCrew: 2,
   jobs: {
@@ -88,8 +88,8 @@ var CFG = {
     sheep:  { n: '羊圈',   slots: 1, per: 2,  res: 'food'  }
   },
   gate: { pop: 26, housing: 28, def: 38, mil: 6, surplusDays: 3, surplus: 5, mats: 4, lump: { wood: 130, stone: 80 } },
-  immig: 0.5, slave: { food: 60, keep: 4 }, hideRate: 3,
-  raidFirst: 7, raidEvery: 5, raidStr: [14, 22, 30, 40, 50], raidWarn: 2, brace: 8
+  immig: 0.5, settle: { food: 60, keep: 4 }, hideRate: 3,
+  raidFirst: 7, raidEvery: 5, raidStr: [14, 22, 30, 40, 50], raidCap: 60, raidWarn: 2, brace: 8
 };
 /* cost: [木, 石, 鐵, 工期(滿編天數)]；multi=可蓋多座；up=升級(只有一次) */
 var B = {
@@ -110,7 +110,7 @@ var B = {
   leather2: { n: '皮革工坊 Lv2', cost: [30, 10, 2, 2], eff: '毛皮 2 張就能跟商隊換鐵 1（原本 3 張）' },
   mill2:    { n: '磨坊 Lv2',     cost: [50, 20, 2, 2], eff: '每座有人的農田每天多 2 糧' },
   sheep2:   { n: '羊圈 Lv2',     cost: [30, 0, 0, 1],  eff: '羊圈工位 1→2' },
-  market:   { n: '市集',         cost: [70, 30, 5, 3], eff: '商隊每 3 天來、可買 2 人' },
+  market:   { n: '市集',         cost: [70, 30, 5, 3], eff: '商隊每 3 天來、可收留 2 人' },
   tower:    { n: '瞭望塔',       cost: [60, 30, 0, 3], eff: '防禦 +10、提前 3 天預警並看得到強度' },
   barracks: { n: '兵營',         cost: [60, 40, 5, 3], eff: '民兵上限 3→10' },
   herb:     { n: '草藥屋',       cost: [50, 20, 0, 2], eff: '受傷休養 −1 天' }
@@ -253,7 +253,7 @@ function production(S) {
 }
 function planNet(S) { var p = production(S); return p.food + p.huntAvg - p.eat; }
 function raidIndex(day) { if (day < CFG.raidFirst || (day - CFG.raidFirst) % CFG.raidEvery) return -1; return (day - CFG.raidFirst) / CFG.raidEvery; }
-function raidStrength(i) { var t = CFG.raidStr; return i < t.length ? t[i] : t[t.length - 1] + (i - t.length + 1) * 10; }
+function raidStrength(i) { var t = CFG.raidStr; return i < t.length ? t[i] : Math.min(CFG.raidCap, t[t.length - 1] + (i - t.length + 1) * 10); }
 function nextRaid(S) { for (var d = S.day; d < S.day + 40; d++) { var i = raidIndex(d); if (i >= 0) return { day: d, str: raidStrength(i), in: d - S.day }; } return null; }
 function raidForecast(S) {
   var r = nextRaid(S); if (!r) return null; var warn = S.has.tower ? 3 : CFG.raidWarn;
@@ -319,11 +319,11 @@ function startBuild(S, k) {
   note(S, '開工：' + d.n + (crew < CFG.buildCrew ? '（工地只有 ' + crew + ' 人）' : ''));
   return { ok: true, crew: crew, moved: moved };
 }
-function buyMax(S) { /* 今天最多買得起幾個人，以及買不起的原因 */
+function buyMax(S) { /* 今天最多能收留幾個人，以及收不了的原因 */
   if (!S.caravan) return { n: 0, why: '' };
   var left = S.caravan.offer - S.caravan.bought, room = popCap(S) - S.pop, n = 0, food = S.res.food, pop = S.pop;
-  while (n < left && n < room && food >= CFG.slave.food + pop * CFG.slave.keep) { food -= CFG.slave.food; pop++; n++; }
-  var why = n >= left ? '' : n >= room ? '住房或水井容量已滿' : '糧食不夠：每人 ' + CFG.slave.food + '，買完還要留 ' + (S.pop + n) * CFG.slave.keep + ' 給全村（現有 ' + Math.floor(S.res.food) + '）';
+  while (n < left && n < room && food >= CFG.settle.food + pop * CFG.settle.keep) { food -= CFG.settle.food; pop++; n++; }
+  var why = n >= left ? '' : n >= room ? '住房或水井容量已滿' : '糧食不夠：每人 ' + CFG.settle.food + '，之後還要留 ' + (S.pop + n) * CFG.settle.keep + ' 給全村（現有 ' + Math.floor(S.res.food) + '）';
   return { n: n, why: why };
 }
 function costText(c) { return '木' + c[0] + (c[1] ? ' 石' + c[1] : '') + (c[2] ? ' 鐵' + c[2] : ''); }
@@ -355,4 +355,4 @@ function act(S, a) {
     return { ok: true, text: '【談話】我到' + S.place + '找' + f.n + '談' + (a.topic ? '：' + a.topic : '談今天的事') + '。', result: f.n + '今天的崗位：' + POSTS[S.post[f.id]].n };
   }
   if (a.k === 'oversee') {
-    var x = S.q[a.i]; if (!x) return { err: '
+  

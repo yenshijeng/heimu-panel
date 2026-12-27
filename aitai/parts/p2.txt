@@ -1,4 +1,4 @@
-沒有這件工程' };
+  var x = S.q[a.i]; if (!x) return { err: '沒有這件工程' };
     if (S.overseen[x.id]) return { err: '這件工程今天已經監過工了' };
     if ((e = spend(S, 1))) return { err: e };
     S.overseen[x.id] = 1; x.left = Math.max(0, x.left - 1); S.place = '村中心工地';
@@ -20,11 +20,11 @@
     if (!S.caravan.met && S.has.market) { S.trades++; if (S.trades === 1) note(S, '第一次在市集接待商隊，往後商隊會把黑木村排進固定路線'); } /* 有市集後接待商隊才算一次市集交易 */
     S.caravan.met = true; S.place = '西村口';
     var got = 0;
-    for (var i = 0; i < n; i++) { if (S.pop >= popCap(S) || S.res.food < CFG.slave.food + S.pop * CFG.slave.keep) break; S.res.food -= CFG.slave.food; S.pop++; got++; }
+    for (var i = 0; i < n; i++) { if (S.pop >= popCap(S) || S.res.food < CFG.settle.food + S.pop * CFG.settle.keep) break; S.res.food -= CFG.settle.food; S.pop++; got++; }
     S.caravan.bought += got; S.stats.bought += got;
-    if (n && !got) return { ok: true, text: '【商隊】我到西村口接待商隊。', result: '想買人但買不成：' + (S.pop >= popCap(S) ? '住房或水井容量已滿' : '糧食不夠（每人 ' + CFG.slave.food + '，買完要留 ' + S.pop * CFG.slave.keep + '）') };
-    if (got) note(S, '向商隊買下 ' + got + ' 人，成為村民');
-    return { ok: true, text: '【商隊】我到西村口接待商隊' + (got ? '，談妥帶 ' + got + ' 個人留下' : '，看看他們帶了什麼') + '。', result: got ? '糧食 −' + got * CFG.slave.food + '，人口 +' + got + '；他們從今天起就是黑木村的村民' : '今天沒有買人' };
+    if (n && !got) return { ok: true, text: '【商隊】我到西村口接待商隊。', result: '想收留人但辦不到：' + (S.pop >= popCap(S) ? '住房或水井容量已滿' : '糧食不夠（每人 ' + CFG.settle.food + '，之後要留 ' + S.pop * CFG.settle.keep + '）') };
+    if (got) note(S, '收留商隊帶來的 ' + got + ' 人，成為村民');
+    return { ok: true, text: '【商隊】我到西村口接待商隊' + (got ? '，談妥帶 ' + got + ' 個人留下' : '，看看他們帶了什麼') + '。', result: got ? '安家糧 −' + got * CFG.settle.food + '，人口 +' + got + '；他們從今天起就是黑木村的村民' : '今天沒有收留人' };
   }
   if (a.k === 'brace') {
     if (raidIndex(S.day) < 0) return { err: '今天沒有襲擊預警' };
@@ -86,7 +86,7 @@ function huntRoll(S, zone) {
   S.res.food += L.food; S.res.hide += L.hide; S.res.mats += L.mats; if (hurt) S.lord.hurt = Math.max(S.lord.hurt, hurt);
   var head = hurt === 2 ? '被打倒、空手逃回' : (kills.length ? '打到' + kills.join('、') : '空手而回');
   var res = '出獵結果：' + head + '。糧食 +' + L.food + (L.hide ? '、毛皮 +' + L.hide : '') + (L.mats ? '、魔獸素材 +' + L.mats : '') + '。' +
-    (hurt === 2 ? '領主本人受了重傷，接下來兩天各少一個行動點。' : hurt === 1 ? '領主本人受了輕傷，明天少一個行動點。' : '領主沒有受傷。') + '過程：' + sum.join('；') + '。';
+    (hurt === 2 ? (anyPost(S, 'maid') ? '領主本人受了重傷，有人照料，明天少一個行動點、後天就能恢復。' : '領主本人受了重傷，接下來兩天各少一個行動點。') : hurt === 1 ? '領主本人受了輕傷，明天少一個行動點。' : '領主沒有受傷。') + '過程：' + sum.join('；') + '。';
   note(S, '領主到' + where + '出獵：' + head + '，糧食 +' + L.food + (L.mats ? '、素材 +' + L.mats : '') + (hurt ? '，受傷' : ''));
   S.place = '東村口';
   return { ok: true, text: '【出獵】我帶著武器進' + where + '打獵，傍晚前從東村口回到村裡。', result: res, loot: L, hurt: hurt };
@@ -115,8 +115,8 @@ function endDay(S) {
   var huntFood = 0;
   if (anyPost(S, 'hunt')) {
     var h = rnd();
-    if (h < 0.1) huntFood = 12; else if (h < 0.7) huntFood = 8; else if (h < 0.9) huntFood = 0; else if (h < 0.99) { huntFood = 4; S.hurt.alicia = S.has.herb || S.lord.cls === 'priest' ? 1 : 2; L('艾莉西亞出獵受了輕傷，要休養 ' + S.hurt.alicia + ' 天', true); }
-    else { huntFood = 0; S.hurt.alicia = S.has.herb || S.lord.cls === 'priest' ? 4 : 5; L('艾莉西亞出獵受了重傷，要休養 ' + S.hurt.alicia + ' 天', true); }
+    if (h < 0.1) huntFood = 12; else if (h < 0.7) huntFood = 8; else if (h < 0.9) huntFood = 0; else if (h < 0.99) { huntFood = 4; var hd = S.has.herb || S.lord.cls === 'priest' ? 1 : 2; S.hurt.alicia = hd + 1; L('艾莉西亞出獵受了輕傷，要休養 ' + hd + ' 天', true); }
+    else { huntFood = 0; var hd2 = S.has.herb || S.lord.cls === 'priest' ? 4 : 5; S.hurt.alicia = hd2 + 1; L('艾莉西亞出獵受了重傷，要休養 ' + hd2 + ' 天', true); }
   }
   var net = p.food + huntFood - p.eat;
   S.res.food += net; S.res.wood += p.wood; S.res.stone += p.stone; S.res.hide += p.hide; S.net = net;
@@ -147,15 +147,14 @@ function endDay(S) {
   if (S.buff && S.buff.days > 0) { S.buff.days--; if (!S.buff.days) S.buff.def = 0; }
   S.card = null;
   S.day++; S.ap = CFG.ap; S.braced = false; S.overseen = {}; S.hunted = 0; S.caravan = null; S.ended = false; S.place = '領主木屋';
-  if (S.lord.hurt > 0 && anyPost(S, 'maid')) S.lord.hurt--;
-  if (S.lord.hurt > 0) { S.ap = Math.max(1, S.ap - 1); S.lord.hurt--; }
+  if (S.lord.hurt > 0) { S.ap = Math.max(1, S.ap - 1); S.lord.hurt--; if (S.lord.hurt > 0 && anyPost(S, 'maid')) S.lord.hurt--; }
   Object.keys(S.hurt).forEach(function (k) { if (S.hurt[k] > 0) S.hurt[k]--; });
   var morning = [];
   if (S.pop < popCap(S) && rnd() < CFG.immig * (S.has.chief2 ? 1.2 : 1) * (1 + nPost(S, 'office') * 0.2) * (net < 0 ? 0.3 : 1)) { S.pop++; morning.push('一名流民在村裡落腳（人口 ' + S.pop + '）'); }
   if (caravanDay(S, S.day)) {
     var iron = 8 + nPost(S, 'weave') * 2, hr = S.has.leather2 ? 2 : CFG.hideRate, sw = Math.floor(S.res.hide / hr); S.res.iron += iron + sw; S.res.hide -= sw * hr;
     S.caravan = { offer: S.has.market ? 2 : 1, bought: 0, met: false };
-    var cv = '商隊抵達西村口，只停留今天：帶來鐵 ' + iron + (sw ? '，毛皮另換到鐵 ' + sw : '') + '；可以買 ' + S.caravan.offer + ' 人';
+    var cv = '商隊抵達西村口，只停留今天：帶來鐵 ' + iron + (sw ? '，毛皮另換到鐵 ' + sw : '') + '；跟著商隊來的有 ' + S.caravan.offer + ' 人想留下，可以收留';
     morning.push(cv); rep.narrate.push(cv);
   }
   var fc = raidForecast(S);
@@ -257,7 +256,7 @@ var M = {
     edge:    { n: '森林邊緣',   x: 93, y: 43, w: 10,  img: 'b_edge', flat: 1 },
     mid:     { n: '森林中層',   x: 93, y: 21, w: 10,  img: 'b_mid', flat: 1 }
   },
-  /* 只能蓋一座的建築的預留地（第一版只有 Lv1） */
+  /* 只能蓋一座的建築的預留地（只有 Lv1） */
   unique: {
     market:   { x: 14, y: 71, w: 10,  img: 'b_market' },
     herb:     { x: 76, y: 46, w: 7.5, img: 'b_herb' },
@@ -285,7 +284,7 @@ G.HMMap = M;
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '2.14.0';
+var C = window.HMCore, UIVER = '2.15.0';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
@@ -343,7 +342,4 @@ function sendToAI(text, shown) {
   storyPush({ k: 'me', t: shown || text.split('\n')[0] });
   if (AIT) { /* 玩家看到的只有行動句；帳本經 beforeSend 附在後面，AI 看到的是 <panel-data> */
     var cut = text.indexOf('\n[[HMS]]'), line = cut >= 0 ? text.slice(0, cut) : text, block = cut >= 0 ? bare(text.slice(cut + 1)) : null;
-    var pre = preSnap; preSnap = null; aitSend(line, block, pre);
-  }
-  else if (EMB) { post({ t: 'fill', text: text, send: true, keep: true }); busy = true; }
-  
+    var pre = preSnap; preSn
