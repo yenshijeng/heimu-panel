@@ -1,18 +1,26 @@
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '3.0.0';
+var C = window.HMCore, UIVER = '3.0.1';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
 /* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
 function aitStore() {
   var mem = {}, chat = '', timer = 0, K = { mode: 'aitai', onError: null, lastError: null };
   function key() { return 'hm:c:' + chat; }
-  function flushNow() { timer = 0; if (!chat) return; AIT.storage.set(key(), JSON.stringify(mem)).then(function (r) { if (r && r.ok === false) { K.lastError = { msg: r.error || '存不進去' }; if (K.onError) K.onError(K.lastError); } }); }
+  /* 行動當下就寫（同一瞬間的變動合成一筆），玩家馬上切走也不會漏；一次只寫一筆，寫的途中又有變動就接著寫最新的，避免先後顛倒 */
+  var writing = false, again = false;
+  function flushNow() {
+    timer = 0; if (!chat) return; if (writing) { again = true; return; }
+    writing = true; var over = false, guard = setTimeout(next, 5000); /* 平台沒回應時不要卡住後面的存檔 */
+    function next() { if (over) return; over = true; clearTimeout(guard); writing = false; if (again) { again = false; flushNow(); } }
+    function fail(m) { K.lastError = { msg: m || '存不進去' }; if (K.onError) K.onError(K.lastError); }
+    AIT.storage.set(key(), JSON.stringify(mem)).then(function (r) { if (r && r.ok === false) fail(r.error); next(); }, function (e) { fail(e && e.message); next(); });
+  }
+  function soon() { if (!timer) { timer = 1; Promise.resolve().then(flushNow); } }
   K.get = function (k) { return k in mem ? mem[k] : null; };
-  K.set = function (k, v) { if (k.indexOf('bak.') === 0) k = 'bak'; mem[k] = String(v); if (!timer) timer = setTimeout(flushNow, 400); };
-  K.del = function (k) { delete mem[k]; if (!timer) timer = setTimeout(flushNow, 400); };
-  K.flush = function () { if (timer) { clearTimeout(timer); flushNow(); } };
+  K.set = function (k, v) { if (k.indexOf('bak.') === 0) k = 'bak'; mem[k] = String(v); soon(); };
+  K.del = function (k) { delete mem[k]; soon(); };
   K.ready = AIT.ready().then(function (info) {
     K.info = info; chat = (info && info.chat && info.chat.id) || 'x';
     return AIT.storage.get(key()).then(function (raw) {
