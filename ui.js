@@ -1,41 +1,82 @@
 /* 黑木村 領主帳本 介面 ui.js */
 (function () {
 'use strict';
-var C = window.HMCore, UIVER = '3.0.1';
+var C = window.HMCore, UIVER = '3.1.0';
 var AIT = (typeof window.aitai === 'object' && window.aitai) || null; /* 在「想見你」的互動面板裡 */
 var BUILD = window.HM_BUILD || 'dev';
-/* 想見你的存檔：每段對話一包（存檔、復原、劇情、晨報），寫進 aitai.storage，跟著玩家與卡片、換裝置也在 */
+/* 想見你的存檔：
+ * 進度（存檔、復原、退回快照、劇情、晨報）整包放 aitai.chatStorage 的 hm:c:<對話 id>，只屬於這段對話；開新對話時平台會整包複製並換掉對話與訊息 id，所以 id 一律原樣存。
+ * aitai.storage 只放 hm:idx：各段對話的精簡進度（存檔碼），給「帶著別段對話的進度繼續」用。3.0.1 以前的 hm:c:* 舊進度留著不刪。 */
 function aitStore() {
-  var mem = {}, chat = '', timer = 0, K = { mode: 'aitai', onError: null, lastError: null };
+  var CS = AIT.chatStorage || AIT.storage, GAP = 700, KEEP = 8; /* 平台每分鐘最多寫 120 次 */
+  var mem = {}, chat = '', timer = 0, last = 0, hurry = false, writing = false, again = 0, fails = 0, K = { mode: 'aitai', onError: null, lastError: null, others: [] };
   function key() { return 'hm:c:' + chat; }
-  /* 行動當下就寫（同一瞬間的變動合成一筆），玩家馬上切走也不會漏；一次只寫一筆，寫的途中又有變動就接著寫最新的，避免先後顛倒 */
-  var writing = false, again = false;
+  /* 平常一有變動就寫，連點時每 0.7 秒合成一筆；會送訊息的行動用 K.now() 立刻寫。一次只寫一筆，途中又有變動就接著寫最新的 */
   function flushNow() {
-    timer = 0; if (!chat) return; if (writing) { again = true; return; }
-    writing = true; var over = false, guard = setTimeout(next, 5000); /* 平台沒回應時不要卡住後面的存檔 */
-    function next() { if (over) return; over = true; clearTimeout(guard); writing = false; if (again) { again = false; flushNow(); } }
-    function fail(m) { K.lastError = { msg: m || '存不進去' }; if (K.onError) K.onError(K.lastError); }
-    AIT.storage.set(key(), JSON.stringify(mem)).then(function (r) { if (r && r.ok === false) fail(r.error); next(); }, function (e) { fail(e && e.message); next(); });
+    if (timer) { clearTimeout(timer); timer = 0; } var h = hurry; hurry = false; if (!chat) return; if (writing) { again = again === 2 || h ? 2 : 1; return; }
+    writing = true; last = Date.now(); var over = false, guard = setTimeout(function () { fail('平台沒有回應'); next(); }, 5000); /* 沒回應當成沒存到，不卡住後面的存檔 */
+    function next() { if (over) return; over = true; clearTimeout(guard); writing = false; var g = again; again = 0; if (g === 2) K.now(); else if (g) soon(); }
+    function fail(m) { /* 存不進去就再試，連續兩次才告訴玩家 */
+      fails++; K.lastError = { msg: m || '存不進去' }; if (fails >= 2 && K.onError) K.onError(K.lastError); setTimeout(soon, fails > 3 ? 30000 : 3000);
+    }
+    CS.set(key(), JSON.stringify(mem)).then(function (r) { if (r && r.ok === false) fail(r.error); else { if (fails >= 2 && K.onError) K.onError(null); fails = 0; } next(); }, function (e) { fail(e && e.message); next(); });
   }
-  function soon() { if (!timer) { timer = 1; Promise.resolve().then(flushNow); } }
+  function soon() {
+    if (hurry) return; if (writing) { again = again || 1; return; } var w = last + GAP - Date.now();
+    if (w <= 0) { if (timer) clearTimeout(timer); timer = 0; K.now(); } else if (!timer) timer = setTimeout(flushNow, w);
+  }
+  K.now = function () { if (!hurry) { hurry = true; Promise.resolve().then(flushNow); } };
   K.get = function (k) { return k in mem ? mem[k] : null; };
   K.set = function (k, v) { if (k.indexOf('bak.') === 0) k = 'bak'; mem[k] = String(v); soon(); };
-  K.del = function (k) { delete mem[k]; soon(); };
-  K.ready = AIT.ready().then(function (info) {
-    K.info = info; chat = (info && info.chat && info.chat.id) || 'x';
-    return AIT.storage.get(key()).then(function (raw) {
-      try { if (raw) mem = JSON.parse(raw) || {}; } catch (e) { mem = {}; }
-      /* 只留最近 8 段對話的存檔 */
-      return AIT.storage.get('hm:idx').then(function (ix) {
-        var list = []; try { list = JSON.parse(ix) || []; } catch (e) {}
-        list = list.filter(function (c) { return c !== chat; }); list.push(chat);
-        var drop = list.length > 8 ? list.splice(0, list.length - 8) : [];
-        drop.forEach(function (c) { AIT.storage.remove('hm:c:' + c); });
-        AIT.storage.set('hm:idx', JSON.stringify(list)); K.others = [];
-        return Promise.all(list.filter(function (c) { return c !== chat; }).map(function (c) { return AIT.storage.get('hm:c:' + c).then(function (v) {
-          try { var o = JSON.parse(v), sv = o && o.save && JSON.parse(o.save); if (sv && sv.v === 2 && sv.lord) K.others.push({ save: o.save, day: sv.day, name: sv.lord.name, cls: sv.lord.cls, tier: sv.tier }); } catch (e) {} }); })).then(function () { K.others.sort(function (x, y) { return y.day - x.day; }); return K; });
+  K.del = function (k) { delete mem[k]; if (k === 'save') K.note(null); soon(); };
+  window.addEventListener('pagehide', function () { if (timer) flushNow(); });
+
+  /* ---- 各段對話的精簡進度 ---- */
+  function entry(id, s) { return { id: id, n: s.lord.name, c: s.lord.cls, d: s.day, t: s.tier, s: C.packSave(s) }; }
+  function parseList(ix) { var l = []; try { l = JSON.parse(ix) || []; } catch (e) {} return Array.isArray(l) ? l : []; }
+  function idOf(x) { return typeof x === 'string' ? x : x && x.id; }
+  function lim(p) { return Promise.race([p, new Promise(function (ok, no) { setTimeout(no, 5000); })]); }
+  var chain = Promise.resolve(), noteT = 0, noteS = null, noteCode = '', noteDay = -1;
+  function writeNote() {
+    noteT = 0; var e = noteS; chain = chain.then(function () { return lim(AIT.storage.get('hm:idx')); }).then(function (ix) { /* 先讀最新的再改，不蓋掉別段對話剛寫的 */
+      var l = parseList(ix).filter(function (x) { return idOf(x) !== chat; }); if (e) l.push(e); return lim(AIT.storage.set('hm:idx', JSON.stringify(l.slice(-KEEP))));
+    }).then(null, function () {});
+  }
+  K.note = function (s) {
+    if (!chat) return; var e = s && s.lord ? entry(chat, s) : null, code = e ? e.s.replace(/^\[1,\d+,/, '') : ''; if (code === noteCode) return;
+    var day = e ? e.d : -1; noteCode = code; noteS = e; if (noteT) clearTimeout(noteT);
+    if (day !== noteDay) { noteDay = day; writeNote(); } else noteT = setTimeout(writeNote, 5000);
+  };
+
+  /* 這段對話在共用空間的舊進度，第一次打開時抄過來；抄過就記 moved，重開一局後不會又抄回來 */
+  function load() {
+    return CS.get(key()).then(function (raw) {
+      if (raw !== null && raw !== undefined || CS === AIT.storage) return raw;
+      return CS.get('moved').then(function (mv) {
+        if (mv) return null;
+        return AIT.storage.get(key()).then(function (old) {
+          if (old === null || old === undefined) return CS.set('moved', '1').then(function () { return null; });
+          return CS.set(key(), old).then(function (r) { if (r && r.ok === false) return old; return CS.set('moved', '1').then(function () { return old; }); });
+        });
       });
     });
+  }
+  K.ready = AIT.ready().then(function (info) {
+    K.info = info; chat = (info && info.chat && info.chat.id) || 'x';
+    return load().then(function (raw) {
+      try { if (raw) mem = JSON.parse(raw) || {}; } catch (e) { mem = {}; }
+      return AIT.storage.get('hm:idx');
+    }).then(function (ix) {
+      var l = parseList(ix), conv = false;
+      return Promise.all(l.map(function (x) { /* 舊版清單只有對話 id：從舊進度換算成精簡進度 */
+        if (typeof x !== 'string') return x; conv = true;
+        return AIT.storage.get('hm:c:' + x).then(function (v) { try { var sv = JSON.parse(JSON.parse(v).save); return sv.v === 2 && sv.lord ? entry(x, C.migrate(sv)) : null; } catch (e) { return null; } });
+      })).then(function (l2) {
+        l2 = l2.filter(function (x) { return x && x.id && x.s; });
+        K.others = l2.filter(function (x) { return x.id !== chat; }).map(function (x) { return { code: x.s, day: x.d, name: x.n, cls: x.c, tier: x.t }; }).sort(function (x, y) { return y.day - x.day; });
+        if (conv) return AIT.storage.set('hm:idx', JSON.stringify(l2.slice(-KEEP)));
+      });
+    }).then(function () { return K; });
   });
   return K;
 }
@@ -54,11 +95,11 @@ function J(k) { var v = KS.get(k); if (!v) return null; try { return JSON.parse(
 function R(x) { return Math.round(x); }
 
 /* ---------- 存檔 ---------- */
-function save() { if (S) KS.set('save', JSON.stringify(S)); KS.set('story', JSON.stringify(story.slice(-12))); if (lastRep) KS.set('rep', JSON.stringify(lastRep)); }
+function save() { if (S) { KS.set('save', JSON.stringify(S)); if (AIT) KS.note(S); } KS.set('story', JSON.stringify(story.slice(-12))); if (lastRep) KS.set('rep', JSON.stringify(lastRep)); }
 var preSnap = null;
 function pushUndo() { var u = J('undo') || []; if (!(S && S.card)) preSnap = JSON.stringify(S); u.push(JSON.stringify(S)); KS.set('undo', JSON.stringify(u.slice(-5))); }
 function undo() { var u = J('undo') || []; if (!u.length) { toast('沒有可以復原的步驟'); return; } S = JSON.parse(u.pop()); KS.set('undo', JSON.stringify(u)); save(); toast('已復原上一步（已送給 AI 的訊息不會收回，必要時請在聊天裡重說）'); render(); arm(); }
-KS.onError = function (e) { storeErr = '存檔寫入失敗（' + e.msg + '），請到「紀錄」頁匯出備份'; render(); };
+KS.onError = function (e) { storeErr = !e ? '' : '存檔寫入失敗（' + e.msg + '），請到「紀錄」頁匯出備份'; render(); };
 
 /* ---------- 與載入器溝通 ---------- */
 function post(m) { if (!EMB) return; try { window.parent.postMessage(Object.assign({ hm: 1 }, m), '*'); } catch (e) {} }
@@ -101,7 +142,7 @@ function snapSync(items, reason) {
   toast(S ? '對話回到了前面，帳本跟著退回第 ' + S.day + ' 天（按「復原上一步」可以取消）' : '對話回到了開局之前，請重新建立角色'); arm(); render();
 }
 function aitSend(line, block, pre) {
-  pendingAttach = block; busy = true; unsent = null; if (pre != null) snapAdd(pre);
+  pendingAttach = block; busy = true; unsent = null; if (pre != null) snapAdd(pre); KS.now();
   var pre0 = pre;
   AIT.send({ text: line, mode: 'send' }).then(function (r) {
     if (r && r.ok) return;
@@ -113,7 +154,7 @@ function aitSend(line, block, pre) {
 function aitInit() {
   AIT.beforeSend(function () {
     if (!S) { pendingAttach = null; return null; }
-    S.seq = (S.seq || 0) + 1; var code = '【存檔】' + C.packSave(S) + '\n'; /* 很短的存檔碼跟著每則訊息走，面板存檔不見時可以從對話讀回來 */
+    KS.now(); S.seq = (S.seq || 0) + 1; var code = '【存檔】' + C.packSave(S) + '\n'; /* 很短的存檔碼跟著每則訊息走，面板存檔不見時可以從對話讀回來 */
     if (pendingAttach) { var b = pendingAttach; pendingAttach = null; save(); return code + b; }
     var dg = S.pending.slice(); S.pending = []; save(); return code + bare(C.stateBlock(S, { digest: dg }));
   });
@@ -468,7 +509,7 @@ app.addEventListener('click', function (e) {
   else if (a === 'mclose') { mapSel = ''; render(); }
   else if (a === 'mapfold') { mapFold = !mapFold; render(); }
   else if (a === 'talkto') { if (doAct({ k: 'talk', who: b.dataset.who }) && S.tut === 2) { S.tut = 3; save(); render(); } }
-  else if (a === 'carry') { var ot = (KS.others || [])[+b.dataset.i]; if (ot) { KS.del('fresh'); S = C.migrate(JSON.parse(ot.save)); S.convId = KS.info.chat.id; story = []; lastRep = null; KS.del('undo'); preSnap = 'null'; save(); render(); arm(); sendToAI('【接續進度】我翻開領主帳本，接著之前的日子繼續。\n' + C.stateBlock(S, { digest: S.log.slice(-6) }), '【接續進度】'); } }
+  else if (a === 'carry') { var ot = (KS.others || [])[+b.dataset.i]; if (ot) { KS.del('fresh'); S = C.unpackSave(ot.code); S.convId = KS.info.chat.id; story = []; lastRep = null; KS.del('undo'); preSnap = 'null'; save(); render(); arm(); sendToAI('【接續進度】我翻開領主帳本，接著之前的日子繼續。\n' + C.stateBlock(S, { digest: S.log.slice(-6) }), '【接續進度】'); } }
   else if (a === 'resend') { if (unsent && AIT) { var u2 = unsent; aitSend(u2.line, u2.block, u2.pre); render(); } }
   else if (a === 'tutskip') { S.tut = -1; save(); render(); }
   else if (a === 'tab') { if (S.tut === 0 && b.dataset.k === 'work') { S.tut = 1; save(); } if (S.card) { toast('先決定眼前這件事'); return; } mapSel = ''; tab = b.dataset.k; mapFold = true; /* 點下方分頁時自動收起地圖，把空間讓給內容；要看地圖按「展開地圖」，每天早上也會自動展開 */ if (tab === 'story') scrollStory = true; render(); }
@@ -512,7 +553,7 @@ KS.ready.then(function () {
   var sv = J('save'); if (sv && sv.v === 2) S = C.migrate(sv); story = J('story') || []; lastRep = J('rep');
   if (KS.mode === 'memory') storeErr = '這個瀏覽器無法存檔，關掉就會消失，請用「紀錄」頁匯出';
   window.removeEventListener('message', earlyMsg); window.addEventListener('message', onHost);
-  if (AIT) { if (S && KS.info && KS.info.chat) S.convId = KS.info.chat.id; aitInit(); }
+  if (AIT) { if (S && KS.info && KS.info.chat) S.convId = KS.info.chat.id; if (S) KS.note(S); aitInit(); }
   render(); post({ t: 'hello', ver: UIVER }); arm(); early.forEach(onHost); early = [];
   window.__hm = { get S() { return S; }, C: C, KS: KS, render: render };
 });

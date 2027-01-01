@@ -68,11 +68,11 @@ try:
         pg.click('[data-a=tab][data-k=build]'); chk('鐵匠鋪 Lv2' in pg.locator('.pg').inner_text() and '磨坊 Lv2' in pg.locator('.pg').inner_text(), 'T27 建造頁列出新升級')
         pg.click('[data-a=tab][data-k=more]'); chk('送出後回到對話' not in pg.locator('.pg').inner_text() and '含附加資料' in pg.locator('.pg').inner_text(), 'T28 紀錄頁')
         lastAtt = pg.evaluate('__fake.sent')[-1]['att']
-        time.sleep(0.6); ks = pg.evaluate('Object.keys(__fake.st)'); chk('hm:c:chatA' in ks and 'hm:idx' in ks and len(ks) == 2, 'T29 存檔鍵：' + ','.join(ks))
+        time.sleep(0.6); ks = pg.evaluate('Object.keys(__fake.st)'); cs = pg.evaluate("Object.keys(JSON.parse(localStorage.getItem('__fake_cs_chatA')))"); chk(ks == ['hm:idx'] and sorted(cs) == ['hm:c:chatA', 'moved'], 'T29 進度在對話空間、共用空間只有清單：%s %s' % (ks, cs))
         pg.reload(); pg.wait_for_function('window.__hm && window.__hm.S'); chk(pg.evaluate('__hm.S.day') == 4 and pg.evaluate('__hm.S.lv.house') == 1, 'T30 重新整理後進度還在')
         # 面板存檔不見：從對話裡的存檔碼重建
         chk('【存檔】[1,' in lastAtt and len(lastAtt.split('\n')[0]) < 300, 'T30b 每則訊息帶一行短存檔碼')
-        pg.evaluate("delete __fake.st['hm:c:chatA']; localStorage.setItem('__fake', JSON.stringify(__fake.st))"); pg.reload(); pg.wait_for_function('window.__hm && window.__hm.S', timeout=8000)
+        pg.evaluate("localStorage.removeItem('__fake_cs_chatA')"); pg.reload(); pg.wait_for_function('window.__hm && window.__hm.S', timeout=8000)
         chk(pg.evaluate('__hm.S.day') == 4 and pg.evaluate('__hm.S.lv.house') == 1 and pg.evaluate('__hm.S.lord.name') == '阿測', 'T30c 存檔不見時從對話重建')
         pg.click('[data-a=tab][data-k=more]'); pg.click('[data-a=newgame]'); pg.click('[data-a=modal][data-i="0"]'); time.sleep(0.3); pg.evaluate("__fake.reply('（旁白）')"); time.sleep(0.3)
         chk(pg.evaluate('!__hm.S') and pg.locator('[data-a=start]').count() == 1, 'T30d 自己按重新開始不會被對話拉回來')
